@@ -1,23 +1,25 @@
 package database
 
 import (
-	"database/sql"
+	"context"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 func GetUserRatingLog(database common_globals.Database, dataID types.UInt64, slot types.UInt8, pid types.PID) (datastore_types.DataStoreRatingLog, *nex.Error) {
 	var ratingLog datastore_types.DataStoreRatingLog
-	var ratingValue sql.NullInt64
-	var lockedUntil sql.NullTime
+	var ratingValue pgtype.Int8
+	var lockedUntil pgtype.Timestamp
 
 	ratingLog.PID = pid
 	ratingLog.RatingValue = -1 // * Default value for when a rating does not exist
 
-	err := database.QueryRow(`
+	err := database.QueryRow(context.Background(), `
 		SELECT
 			value,
 			locked_until
@@ -25,7 +27,7 @@ func GetUserRatingLog(database common_globals.Database, dataID types.UInt64, slo
 		WHERE data_id = $1 AND slot = $2 AND pid = $3
 	`, dataID, slot, pid).Scan(&ratingValue, &lockedUntil)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if err == pgx.ErrNoRows {
 			// * This is valid, not everyone has ratings stored
 			return ratingLog, nil
 		}

@@ -1,7 +1,7 @@
 package datastore
 
 import (
-	"database/sql"
+	"context"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
@@ -10,6 +10,7 @@ import (
 	datastore "github.com/PretendoNetwork/nex-protocols-go/v2/datastore"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
 )
 
 func (commonProtocol *CommonProtocol) deleteObjects(err error, packet nex.PacketInterface, callID uint32, params types.List[datastore_types.DataStoreDeleteParam], transactional types.Bool) (*nex.RMCMessage, *nex.Error) {
@@ -29,7 +30,7 @@ func (commonProtocol *CommonProtocol) deleteObjects(err error, packet nex.Packet
 	pResults := types.NewList[types.QResult]()
 
 	var db common_globals.Database = manager.Database
-	var transaction *sql.Tx
+	var transaction pgx.Tx
 
 	if transactional {
 		var err error
@@ -40,7 +41,7 @@ func (commonProtocol *CommonProtocol) deleteObjects(err error, packet nex.Packet
 		}
 
 		// * Does nothing once the transaction has been committed successfully
-		defer transaction.Rollback()
+		defer transaction.Rollback(context.Background())
 
 		db = transaction
 
@@ -95,7 +96,7 @@ func (commonProtocol *CommonProtocol) deleteObjects(err error, packet nex.Packet
 			return nil, nex.NewError(uint32(pResults[len(pResults)-1]), "change_error")
 		}
 
-		if err := transaction.Commit(); err != nil {
+		if err := transaction.Commit(context.Background()); err != nil {
 			// TODO - Send more specific errors?
 			return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 		}

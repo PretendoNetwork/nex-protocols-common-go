@@ -1,19 +1,20 @@
 package database
 
 import (
-	"database/sql"
+	"context"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
 )
 
 func GetUpdateObjectInfoByDataID(database common_globals.Database, dataID types.UInt64) (datastore_types.DataStoreMetaInfo, types.UInt64, *nex.Error) {
 	var metaInfo datastore_types.DataStoreMetaInfo
 	var updatePassword types.UInt64
 
-	err := database.QueryRow(`
+	err := database.QueryRow(context.Background(), `
 		SELECT
 			o.data_id,
 			owner,
@@ -63,7 +64,7 @@ func GetUpdateObjectInfoByDataID(database common_globals.Database, dataID types.
 	)
 
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if err == pgx.ErrNoRows {
 			return metaInfo, updatePassword, nex.NewError(nex.ResultCodes.DataStore.NotFound, err.Error())
 		}
 

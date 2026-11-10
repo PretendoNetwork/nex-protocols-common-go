@@ -1,13 +1,15 @@
 package database
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 )
 
 func DeleteObjectRatingsBySlot(database common_globals.Database, dataID types.UInt64, slot types.UInt8) *nex.Error {
-	result, err := database.Exec(`
+	result, err := database.Exec(context.Background(), `
 		WITH
 			logs AS (
 				DELETE FROM datastore.rating_logs WHERE data_id=$1 AND slot=$2
@@ -24,13 +26,7 @@ func DeleteObjectRatingsBySlot(database common_globals.Database, dataID types.UI
 		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
-	affected, err := result.RowsAffected()
-	if err != nil {
-		// TODO - Send more specific errors?
-		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
-	}
-
-	if affected == 0 {
+	if result.RowsAffected() == 0 {
 		return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Rating slot not found")
 	}
 

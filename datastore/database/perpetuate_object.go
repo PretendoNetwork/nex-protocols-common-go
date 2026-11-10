@@ -1,6 +1,8 @@
 package database
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
@@ -10,7 +12,7 @@ func PerpetuateObject(database common_globals.Database, ownerPID types.PID, slot
 	// * Assumes the slot is already available and has
 	// * been cleared of any previous objects prior, and
 	// * that the object is not in another slot already
-	_, err := database.Exec(`INSERT INTO datastore.persistence_slots (
+	_, err := database.Exec(context.Background(), `INSERT INTO datastore.persistence_slots (
 		pid,
 		slot,
 		data_id
@@ -29,7 +31,7 @@ func PerpetuateObject(database common_globals.Database, ownerPID types.PID, slot
 		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
-	_, err = database.Exec(`UPDATE datastore.objects SET expiration_date = $1 WHERE data_id=$2`, types.NewPermanentDateTime(), dataID)
+	_, err = database.Exec(context.Background(), `UPDATE datastore.objects SET expiration_date = $1 WHERE data_id=$2`, types.NewPermanentDateTime(), dataID)
 	if err != nil {
 		// TODO - Send more specific errors?
 		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())

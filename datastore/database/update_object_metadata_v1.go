@@ -1,6 +1,7 @@
 package database
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"time"
@@ -11,7 +12,6 @@ import (
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
-	"github.com/lib/pq"
 )
 
 func UpdateObjectMetadataV1(database common_globals.Database, currentData datastore_types.DataStoreMetaInfo, newData datastore_types.DataStoreChangeMetaParamV1) *nex.Error {
@@ -134,7 +134,7 @@ func UpdateObjectMetadataV1(database common_globals.Database, currentData datast
 		}
 	}
 
-	_, err := database.Exec(`
+	_, err := database.Exec(context.Background(), `
 		UPDATE datastore.objects SET
 			true_update_date = $2,
 			name = CASE WHEN $3 THEN $4 ELSE name END,
@@ -155,16 +155,16 @@ func UpdateObjectMetadataV1(database common_globals.Database, currentData datast
 		newData.Name,
 		modifyAccessPermission,
 		newData.Permission.Permission,
-		pq.Array(newData.Permission.RecipientIDs),
+		newData.Permission.RecipientIDs,
 		modifyUpdatePermission,
 		newData.DelPermission.Permission,
-		pq.Array(newData.DelPermission.RecipientIDs),
+		newData.DelPermission.RecipientIDs,
 		modifyPeriod,
 		newData.Period,
 		modifyMetaBinary,
 		newData.MetaBinary,
 		modifyTags,
-		pq.Array(newData.Tags),
+		newData.Tags,
 		modifyUpdatedTime,
 		modifyExpirationDate,
 		expirationDate,

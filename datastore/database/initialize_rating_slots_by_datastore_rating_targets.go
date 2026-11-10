@@ -1,11 +1,12 @@
 package database
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
-	"github.com/lib/pq"
 )
 
 func InitializeRatingSlotsByDataStoreRatingTargets(database common_globals.Database, targets types.List[datastore_types.DataStoreRatingTarget], params types.List[datastore_types.DataStorePreparePostParam]) *nex.Error {
@@ -22,10 +23,10 @@ func InitializeRatingSlotsByDataStoreRatingTargets(database common_globals.Datab
 	// TODO - This is likely not correct behavior but I can't test this method on any live servers right now. Revist this
 	var positions []int64
 
-	err := database.QueryRow(`
+	err := database.QueryRow(context.Background(), `
 		SELECT COALESCE(array_agg(target.position - 1 ORDER BY target.data_id, target.slot, target.position), '{}')
 		FROM unnest($1::numeric[], $2::smallint[]) WITH ORDINALITY AS target(data_id, slot, position)
-	`, pq.Array(dataIDs), pq.Array(slots)).Scan(pq.Array(&positions))
+	`, dataIDs, slots).Scan(&positions)
 	if err != nil {
 		// TODO - Send more specific errors?
 		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())

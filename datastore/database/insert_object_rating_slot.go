@@ -1,6 +1,8 @@
 package database
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
@@ -15,7 +17,7 @@ func insertObjectRatingSlot(database common_globals.Database, dataID uint64, rat
 	useMinimum := ratingInitParam.Param.InternalFlag.HasFlag(datastore_constants.RatingInternalFlagUseRangeMin)
 	useMaximum := ratingInitParam.Param.InternalFlag.HasFlag(datastore_constants.RatingInternalFlagUseRangeMax)
 
-	_, err := database.Exec(`INSERT INTO datastore.rating_slots (
+	_, err := database.Exec(context.Background(), `INSERT INTO datastore.rating_slots (
 		data_id,
 		slot,
 		raw_flags,

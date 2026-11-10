@@ -1,12 +1,13 @@
 package database
 
 import (
-	"database/sql"
+	"context"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
 )
 
 // * GetSpecificObjectInfoByDataID is only used by GetSpecificMeta(V1).
@@ -17,7 +18,7 @@ func GetSpecificObjectInfoByDataID(database common_globals.Database, dataID type
 	var version uint32
 	var metaBinaryIsNull bool // * Currently the only way to check if the MetaBinary is empty when posted or not
 
-	err := database.QueryRow(`
+	err := database.QueryRow(context.Background(), `
 		SELECT
 			o.data_id,
 			owner,
@@ -41,7 +42,7 @@ func GetSpecificObjectInfoByDataID(database common_globals.Database, dataID type
 	)
 
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if err == pgx.ErrNoRows {
 			return metaInfo, version, metaBinaryIsNull, nex.NewError(nex.ResultCodes.DataStore.NotFound, err.Error())
 		}
 

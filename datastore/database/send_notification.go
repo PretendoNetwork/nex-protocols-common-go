@@ -1,6 +1,7 @@
 package database
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/PretendoNetwork/nex-go/v2"
@@ -11,7 +12,7 @@ import (
 func SendNotification(database common_globals.Database, manager *common_globals.DataStoreManager, dataID uint64, recipientID, senderPID types.PID) *nex.Error {
 	var notificationID uint64
 
-	err := database.QueryRow(`INSERT INTO datastore.notifications (
+	err := database.QueryRow(context.Background(), `INSERT INTO datastore.notifications (
 		data_id,
 		recipient_id,
 		sender_pid

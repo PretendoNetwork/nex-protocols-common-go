@@ -1,11 +1,12 @@
 package database
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
-	"github.com/lib/pq"
 )
 
 func GetObjectPasswords(database common_globals.Database, caller types.PID, dataIDs types.List[types.UInt64]) (types.List[datastore_types.DataStorePasswordInfo], types.List[types.QResult], *nex.Error) {
@@ -19,16 +20,16 @@ func GetObjectPasswords(database common_globals.Database, caller types.PID, data
 	// * Return a row even if the data_id is invalid
 	// * or if the caller is not the owner. Validated
 	// * later
-	rows, err := database.Query(`
+	rows, err := database.Query(context.Background(), `
 		SELECT
 			input.data_id,
 			COALESCE(o.owner, 0) AS owner,
 			COALESCE(o.access_password, 0) AS access_password,
 			COALESCE(o.update_password, 0) AS update_password,
 			CASE
-				WHEN o.data_id IS NULL THEN $1 -- data_id is invalid
-				WHEN o.owner != $2 THEN $3 -- caller does not own the object
-				ELSE $4 -- all is well
+				WHEN o.data_id IS NULL THEN $1::bigint -- data_id is invalid
+				WHEN o.owner != $2 THEN $3::bigint -- caller does not own the object
+				ELSE $4::bigint -- all is well
 			END AS result_code
 		FROM unnest($5::bigint[]) WITH ORDINALITY AS input(data_id, position)
 		LEFT JOIN (
@@ -41,7 +42,7 @@ func GetObjectPasswords(database common_globals.Database, caller types.PID, data
 		caller,
 		nex.ResultCodes.DataStore.PermissionDenied,
 		nex.ResultCodes.DataStore.Unknown, // * Used here to indicate a success
-		pq.Array(dataIDs),
+		dataIDs,
 	)
 	if err != nil {
 		return passwordInfos, results, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())

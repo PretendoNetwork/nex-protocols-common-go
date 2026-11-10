@@ -1,18 +1,19 @@
 package database
 
 import (
-	"database/sql"
+	"context"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
+	"github.com/jackc/pgx/v5"
 )
 
 func UpdateObjectLock(database common_globals.Database, dataID types.UInt64, lockID types.UInt32) *nex.Error {
 	var useReadLock bool
 	var currentLockID types.UInt32
 
-	err := database.QueryRow(`
+	err := database.QueryRow(context.Background(), `
 		SELECT
 			use_read_lock,
 			COALESCE(lock_id, 0)
@@ -22,7 +23,7 @@ func UpdateObjectLock(database common_globals.Database, dataID types.UInt64, loc
 	`, dataID).Scan(&useReadLock, &currentLockID)
 
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if err == pgx.ErrNoRows {
 			return nex.NewError(nex.ResultCodes.DataStore.NotFound, err.Error())
 		}
 
@@ -45,7 +46,7 @@ func UpdateObjectLock(database common_globals.Database, dataID types.UInt64, loc
 	// * the real servers work
 	// * https://nintendo.wiki/wiki/Nintendo_Network/NEX/Protocols/DataStoreProtocol#Object_Lock_ID
 	if currentLockID != lockID {
-		_, err := database.Exec(`UPDATE datastore.objects SET lock_id = $1 WHERE data_id=$2`, lockID, dataID)
+		_, err := database.Exec(context.Background(), `UPDATE datastore.objects SET lock_id = $1 WHERE data_id=$2`, lockID, dataID)
 		if err != nil {
 			// TODO - Send more specific errors?
 			return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())

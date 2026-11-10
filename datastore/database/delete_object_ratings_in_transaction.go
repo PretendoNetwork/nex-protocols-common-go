@@ -1,6 +1,8 @@
 package database
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
@@ -12,7 +14,7 @@ func deleteObjectRatingsInTransaction(database common_globals.Database, dataID t
 		return errCode
 	}
 
-	_, err := database.Exec(`
+	_, err := database.Exec(context.Background(), `
 		WITH
 			logs AS (
 				DELETE FROM datastore.rating_logs WHERE data_id=$1

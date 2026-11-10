@@ -1,13 +1,14 @@
 package database
 
 import (
-	"database/sql"
+	"context"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
 )
 
 func GetObjectMetaInfoByDataIDWithResultOption(database common_globals.Database, dataID types.UInt64, resultOption datastore_constants.ResultFlag) (datastore_types.DataStoreMetaInfo, *nex.Error) {
@@ -18,7 +19,7 @@ func GetObjectMetaInfoByDataIDWithResultOption(database common_globals.Database,
 	populateMetaBinary := resultOption.HasFlag(datastore_constants.ResultFlagMetaBinary)
 	populateRecipientIDs := resultOption.HasFlag(datastore_constants.ResultFlagPermittedIDs)
 
-	err := database.QueryRow(`
+	err := database.QueryRow(context.Background(), `
 		SELECT
 			o.data_id,
 			owner,
@@ -66,7 +67,7 @@ func GetObjectMetaInfoByDataIDWithResultOption(database common_globals.Database,
 		&metaInfo.DelPermission.RecipientIDs,
 	)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if err == pgx.ErrNoRows {
 			return metaInfo, nex.NewError(nex.ResultCodes.DataStore.NotFound, err.Error())
 		}
 

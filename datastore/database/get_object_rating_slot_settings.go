@@ -1,19 +1,20 @@
 package database
 
 import (
-	"database/sql"
+	"context"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
 )
 
 // TODO - This is mostly a hack for right now, abusing an existing struct
 func GetObjectRatingSlotSettings(database common_globals.Database, dataID types.UInt64, slot types.UInt8) (datastore_types.DataStoreRatingInitParam, *nex.Error) {
 	var ratingSettings datastore_types.DataStoreRatingInitParam
 
-	err := database.QueryRow(`
+	err := database.QueryRow(context.Background(), `
 		SELECT
 			raw_flags,
 			raw_internal_flags,
@@ -39,7 +40,7 @@ func GetObjectRatingSlotSettings(database common_globals.Database, dataID types.
 		&ratingSettings.PeriodDuration,
 	)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if err == pgx.ErrNoRows {
 			return ratingSettings, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, err.Error())
 		}
 

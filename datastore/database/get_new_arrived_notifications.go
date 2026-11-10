@@ -1,6 +1,8 @@
 package database
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
@@ -9,7 +11,7 @@ import (
 
 func GetNewArrivedNotifications(database common_globals.Database, recipientID types.PID, param datastore_types.DataStoreGetNewArrivedNotificationsParam) (types.List[datastore_types.DataStoreNotification], types.Bool, *nex.Error) {
 	// * First we mark all unread notifications as read
-	_, err := database.Exec(`UPDATE datastore.notifications SET read = true, read_date = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') WHERE recipient_id = $1 AND id <= $2 AND read IS NOT TRUE`, recipientID, param.LastNotificationID)
+	_, err := database.Exec(context.Background(), `UPDATE datastore.notifications SET read = true, read_date = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') WHERE recipient_id = $1 AND id <= $2 AND read IS NOT TRUE`, recipientID, param.LastNotificationID)
 	if err != nil {
 		// TODO - Send more specific errors?
 		return nil, false, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
@@ -26,7 +28,7 @@ func GetNewArrivedNotifications(database common_globals.Database, recipientID ty
 	// * Add 1 to the limit to check for more notifications remaining.
 	// * Notifications for deleted objects are skipped
 	// TODO - Hard delete notifications when the object is deleted rather than skipping?
-	rows, err := database.Query(`
+	rows, err := database.Query(context.Background(), `
 		SELECT n.id, n.data_id
 		FROM datastore.notifications n
 		WHERE n.recipient_id = $1 AND n.read IS NOT TRUE AND NOT EXISTS (

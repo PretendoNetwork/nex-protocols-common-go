@@ -1,12 +1,13 @@
 package database
 
 import (
-	"database/sql"
+	"context"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
 )
 
 func GetUpdateObjectInfoByPersistenceTarget(database common_globals.Database, persistenceTarget datastore_types.DataStorePersistenceTarget) (datastore_types.DataStoreMetaInfo, types.UInt64, *nex.Error) {
@@ -14,13 +15,13 @@ func GetUpdateObjectInfoByPersistenceTarget(database common_globals.Database, pe
 	var metaInfo datastore_types.DataStoreMetaInfo // * Only used for error responses
 	var updatePassword types.UInt64                // * Only used for error responses
 
-	err := database.QueryRow(
+	err := database.QueryRow(context.Background(),
 		`SELECT data_id FROM datastore.persistence_slots WHERE pid=$1 AND slot=$2`,
 		persistenceTarget.OwnerID, persistenceTarget.PersistenceSlotID,
 	).Scan(&dataID)
 
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if err == pgx.ErrNoRows {
 			return metaInfo, updatePassword, nex.NewError(nex.ResultCodes.DataStore.NotFound, err.Error())
 		}
 

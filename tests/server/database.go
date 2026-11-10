@@ -1,13 +1,14 @@
 package main
 
 import (
-	"database/sql"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // startDatabase starts a new, empty, temporary Postgres server and connects to it
@@ -30,13 +31,13 @@ func startDatabase(port int) (*embeddedpostgres.EmbeddedPostgres, error) {
 		return nil, err
 	}
 
-	db, err := sql.Open("postgres", fmt.Sprintf("host=localhost port=%d user=postgres password=postgres dbname=postgres sslmode=disable", port))
+	db, err := pgxpool.New(context.Background(), fmt.Sprintf("host=localhost port=%d user=postgres password=postgres dbname=postgres sslmode=disable", port))
 	if err != nil {
 		postgres.Stop()
 		return nil, err
 	}
 
-	if err := db.Ping(); err != nil {
+	if err := db.Ping(context.Background()); err != nil {
 		postgres.Stop()
 		return nil, err
 	}

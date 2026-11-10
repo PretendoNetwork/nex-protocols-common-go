@@ -1,6 +1,8 @@
 package database
 
 import (
+	"context"
+	"errors"
 	"time"
 
 	"github.com/PretendoNetwork/nex-go/v2"
@@ -8,12 +10,12 @@ import (
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
-	"github.com/lib/pq"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func rateObjectSlotInTransaction(database common_globals.Database, manager *common_globals.DataStoreManager, dataID types.UInt64, slot types.UInt8, pid types.PID, value types.Int32, settings datastore_types.DataStoreRatingInitParam) *nex.Error {
 	// * Lock until the transaction ends
-	_, err := database.Exec(`
+	_, err := database.Exec(context.Background(), `
 		SELECT 1
 		FROM datastore.rating_slots
 		WHERE data_id = $1 AND slot = $2
@@ -37,7 +39,7 @@ func rateObjectSlotInTransaction(database common_globals.Database, manager *comm
 		}
 	}
 
-	_, err = database.Exec(`
+	_, err = database.Exec(context.Background(), `
 		WITH
 			previous AS (
 				SELECT h.value
@@ -80,7 +82,9 @@ func rateObjectSlotInTransaction(database common_globals.Database, manager *comm
 	`, dataID, slot, pid, value)
 
 	if err != nil {
-		if pqErr, ok := err.(*pq.Error); ok && pqErr.Code.Name() == "check_violation" {
+		// * 23514 is check_violation
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23514" {
 			return nex.NewError(nex.ResultCodes.PythonCore.Exception, "Rating would overflow past max int64")
 		}
 

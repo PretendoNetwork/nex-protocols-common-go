@@ -1,6 +1,7 @@
 package datastore
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"time"
@@ -70,7 +71,7 @@ func (commonProtocol *CommonProtocol) prepareUpdateObject(err error, packet nex.
 	}
 
 	// * Does nothing once the transaction has been committed successfully
-	defer transaction.Rollback()
+	defer transaction.Rollback(context.Background())
 
 	newVersion, errCode := database.InsertObjectUpdateByPrepareUpdateParam(transaction, connection.PID(), param, metaInfo)
 	if errCode != nil {
@@ -86,7 +87,7 @@ func (commonProtocol *CommonProtocol) prepareUpdateObject(err error, packet nex.
 		}
 	}
 
-	if err := transaction.Commit(); err != nil {
+	if err := transaction.Commit(context.Background()); err != nil {
 		// TODO - Send more specific errors?
 		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}

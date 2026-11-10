@@ -1,17 +1,18 @@
 package database
 
 import (
-	"database/sql"
+	"context"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
+	"github.com/jackc/pgx/v5"
 )
 
 func GetObjectUpdatePreparer(database common_globals.Database, dataID types.UInt64, version types.UInt32) (types.PID, *nex.Error) {
 	var preparer types.PID
 
-	err := database.QueryRow(`
+	err := database.QueryRow(context.Background(), `
 		SELECT v.preparer
 		FROM datastore.object_versions v
 		JOIN datastore.objects o ON o.data_id = v.data_id
@@ -19,7 +20,7 @@ func GetObjectUpdatePreparer(database common_globals.Database, dataID types.UInt
 	`, dataID, version).Scan(&preparer)
 
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if err == pgx.ErrNoRows {
 			return preparer, nex.NewError(nex.ResultCodes.DataStore.NotFound, err.Error())
 		}
 

@@ -1,6 +1,8 @@
 package database
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
@@ -10,7 +12,7 @@ import (
 func GetObjectRatingsByDataID(database common_globals.Database, dataID types.UInt64) (types.List[datastore_types.DataStoreRatingInfoWithSlot], *nex.Error) {
 	ratings := types.NewList[datastore_types.DataStoreRatingInfoWithSlot]()
 
-	rows, err := database.Query(`
+	rows, err := database.Query(context.Background(), `
 		SELECT
 			slot,
 			total_value,

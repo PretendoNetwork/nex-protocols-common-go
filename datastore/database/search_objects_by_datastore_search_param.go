@@ -1,12 +1,13 @@
 package database
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
-	"github.com/lib/pq"
 )
 
 func SearchObjectsByDataStoreSearchParam(database common_globals.Database, manager *common_globals.DataStoreManager, callerPID types.PID, param datastore_types.DataStoreSearchParam, totalCountEnabled bool) (datastore_types.DataStoreSearchResult, *nex.Error) {
@@ -43,7 +44,7 @@ func SearchObjectsByDataStoreSearchParam(database common_globals.Database, manag
 	var matchedCount uint64
 	var dataIDs types.List[types.UInt64]
 
-	err := database.QueryRow(`
+	err := database.QueryRow(context.Background(), `
 		WITH matches AS (
 			SELECT
 				o.data_id,
@@ -163,18 +164,18 @@ func SearchObjectsByDataStoreSearchParam(database common_globals.Database, manag
 			)
 	`,
 		callerPID,
-		pq.Array(friendPIDs),
+		friendPIDs,
 		param.SearchTarget,
 		param.OwnerType,
-		pq.Array(param.OwnerIDs),
-		pq.Array(param.DestinationIDs),
-		pq.Array(dataTypes),
+		param.OwnerIDs,
+		param.DestinationIDs,
+		dataTypes,
 		getSearchDateFilter(param.CreatedAfter),
 		getSearchDateFilter(param.CreatedBefore),
 		getSearchDateFilter(param.UpdatedAfter),
 		getSearchDateFilter(param.UpdatedBefore),
 		param.ReferDataID,
-		pq.Array(param.Tags),
+		param.Tags,
 		param.ResultOrderColumn,
 		param.ResultOrder,
 		param.MinimalRatingFrequency,

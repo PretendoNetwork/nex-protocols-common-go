@@ -2,7 +2,6 @@
 package main
 
 import (
-	"database/sql"
 	"fmt"
 	"os"
 	"os/signal"
@@ -10,10 +9,10 @@ import (
 	"syscall"
 
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
-	_ "github.com/lib/pq"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var database *sql.DB
+var database *pgxpool.Pool
 
 func main() {
 	databasePort := getPort("PN_NEX_COMMON_TEST_DATABASE_PORT", 54329)

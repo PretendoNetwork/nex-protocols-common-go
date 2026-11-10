@@ -1,6 +1,7 @@
 package database
 
 import (
+	"context"
 	"time"
 
 	"github.com/PretendoNetwork/nex-go/v2"
@@ -9,17 +10,17 @@ import (
 )
 
 func UnperpetuateObjectByDataID(database common_globals.Database, dataID uint64, deleteObject types.Bool) *nex.Error {
-	_, err := database.Exec(`DELETE FROM datastore.persistence_slots WHERE data_id=$1`, dataID)
+	_, err := database.Exec(context.Background(), `DELETE FROM datastore.persistence_slots WHERE data_id=$1`, dataID)
 	if err != nil {
 		// TODO - Send more specific errors?
 		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	if deleteObject {
-		_, err = database.Exec(`UPDATE datastore.objects SET deleted = TRUE WHERE data_id=$1`, dataID)
+		_, err = database.Exec(context.Background(), `UPDATE datastore.objects SET deleted = TRUE WHERE data_id=$1`, dataID)
 	} else {
 		var expirationDays uint16
-		err = database.QueryRow(`SELECT expiration_days FROM datastore.objects WHERE data_id=$1`, dataID).Scan(&expirationDays)
+		err = database.QueryRow(context.Background(), `SELECT expiration_days FROM datastore.objects WHERE data_id=$1`, dataID).Scan(&expirationDays)
 		if err != nil {
 			// TODO - Send more specific errors?
 			return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
@@ -29,7 +30,7 @@ func UnperpetuateObjectByDataID(database common_globals.Database, dataID uint64,
 		now := time.Now().UTC()
 		expirationDate := now.Add(time.Duration(expirationDays) * 24 * time.Hour)
 
-		_, err = database.Exec(`UPDATE datastore.objects SET expiration_date = $1, update_date = $2, true_update_date = $2 WHERE data_id=$3`, expirationDate, now, dataID)
+		_, err = database.Exec(context.Background(), `UPDATE datastore.objects SET expiration_date = $1, update_date = $2, true_update_date = $2 WHERE data_id=$3`, expirationDate, now, dataID)
 	}
 
 	if err != nil {

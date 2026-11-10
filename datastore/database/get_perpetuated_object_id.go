@@ -1,18 +1,19 @@
 package database
 
 import (
-	"database/sql"
+	"context"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
+	"github.com/jackc/pgx/v5"
 )
 
 func GetPerpetuatedObjectID(database common_globals.Database, ownerPID types.PID, slot types.UInt16) (uint64, *nex.Error) {
 	var dataID uint64
 
-	err := database.QueryRow(`
+	err := database.QueryRow(context.Background(), `
 		SELECT s.data_id
 		FROM datastore.persistence_slots s
 		JOIN datastore.objects o ON o.data_id = s.data_id
@@ -20,7 +21,7 @@ func GetPerpetuatedObjectID(database common_globals.Database, ownerPID types.PID
 	`, ownerPID, slot).Scan(&dataID)
 
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if err == pgx.ErrNoRows {
 			// * No object in the slot
 			return datastore_constants.InvalidDataID, nil
 		}

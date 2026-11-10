@@ -1,12 +1,13 @@
 package database
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
-	"github.com/lib/pq"
 )
 
 func GetSearchResultsByDataIDsWithResultOption(database common_globals.Database, dataIDs types.List[types.UInt64], resultOption datastore_constants.ResultFlag) (types.List[datastore_types.DataStoreMetaInfo], *nex.Error) {
@@ -21,7 +22,7 @@ func GetSearchResultsByDataIDsWithResultOption(database common_globals.Database,
 	populateRatings := resultOption.HasFlag(datastore_constants.ResultFlagRatings)
 	populateMetaBinary := resultOption.HasFlag(datastore_constants.ResultFlagMetaBinary)
 
-	rows, err := database.Query(`
+	rows, err := database.Query(context.Background(), `
 		SELECT
 			o.data_id,
 			owner,
@@ -45,7 +46,7 @@ func GetSearchResultsByDataIDsWithResultOption(database common_globals.Database,
 		JOIN datastore.objects o ON o.data_id = ids.data_id
 		JOIN datastore.object_versions v ON v.data_id = o.data_id AND v.version = (SELECT MAX(version) FROM datastore.object_versions WHERE data_id = o.data_id AND completed = true)
 		ORDER BY ids.position
-	`, pq.Array(dataIDs), populateTags, populateMetaBinary)
+	`, dataIDs, populateTags, populateMetaBinary)
 	if err != nil {
 		// TODO - Send more specific errors?
 		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())

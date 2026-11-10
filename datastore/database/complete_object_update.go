@@ -1,13 +1,15 @@
 package database
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 )
 
 func CompleteObjectUpdate(database common_globals.Database, dataID types.UInt64, version types.UInt32) *nex.Error {
-	_, err := database.Exec(`
+	_, err := database.Exec(context.Background(), `
 		WITH completed AS (
 			UPDATE datastore.object_versions
 			SET completed = true

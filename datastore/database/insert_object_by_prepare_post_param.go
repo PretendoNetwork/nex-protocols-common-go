@@ -1,6 +1,7 @@
 package database
 
 import (
+	"context"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -13,7 +14,6 @@ import (
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
-	"github.com/lib/pq"
 )
 
 func InsertObjectByPreparePostParam(database common_globals.Database, manager *common_globals.DataStoreManager, ownerPID types.PID, param datastore_types.DataStorePreparePostParam) (uint64, *nex.Error) {
@@ -167,7 +167,7 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 	// * MetaBinary is stored as NULL so that GetSpecificMeta can tell it
 	// * apart from a MetaBinary that was later updated to have a size of 0
 	// TODO - Ugly ass hacks man, we need to change the DB schema
-	err := database.QueryRow(`WITH object AS (
+	err := database.QueryRow(context.Background(), `WITH object AS (
 		INSERT INTO datastore.objects (
 			owner,
 			name,
@@ -235,13 +235,13 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 		param.DataType,
 		param.MetaBinary,
 		param.Permission.Permission,
-		pq.Array(param.Permission.RecipientIDs),
+		param.Permission.RecipientIDs,
 		param.DelPermission.Permission,
-		pq.Array(param.DelPermission.RecipientIDs),
+		param.DelPermission.RecipientIDs,
 		param.Flag,
 		param.Period,
 		param.ReferDataID,
-		pq.Array(param.Tags),
+		param.Tags,
 		param.PersistenceInitParam.PersistenceSlotID,
 		needsReview,
 		updateExpirationOnReference,
@@ -255,7 +255,7 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 		updatePassword,
 		expirationDate,
 		param.Size,
-		pq.Array(param.ExtraData),
+		param.ExtraData,
 		uploadCompleted,
 	).Scan(&dataID)
 

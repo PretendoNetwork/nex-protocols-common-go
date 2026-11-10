@@ -1,6 +1,8 @@
 package datastore
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
@@ -35,7 +37,7 @@ func (commonProtocol *CommonProtocol) SetManager(manager *common_globals.DataSto
 
 	commonProtocol.manager = manager
 
-	_, err = manager.Database.Exec(`CREATE SCHEMA IF NOT EXISTS datastore`)
+	_, err = manager.Database.Exec(context.Background(), `CREATE SCHEMA IF NOT EXISTS datastore`)
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
 		return
@@ -45,7 +47,7 @@ func (commonProtocol *CommonProtocol) SetManager(manager *common_globals.DataSto
 	// * The server, however, can upload "system" data
 	// * in values 900,000 to 999,999. We only need to
 	// * worry about user generated data here though
-	_, err = manager.Database.Exec(`CREATE SEQUENCE IF NOT EXISTS datastore.object_data_id_seq
+	_, err = manager.Database.Exec(context.Background(), `CREATE SEQUENCE IF NOT EXISTS datastore.object_data_id_seq
 		INCREMENT 1
 		START 1000000`,
 	)
@@ -65,7 +67,7 @@ func (commonProtocol *CommonProtocol) SetManager(manager *common_globals.DataSto
 	// * have opted to track them internally anyway, regardless of NEX version. We
 	// * may add a flag in the future for disabling the *sending* of these results
 	// * by just setting them all to 0 at response time, for accuracy sake
-	_, err = manager.Database.Exec(`CREATE TABLE IF NOT EXISTS datastore.objects (
+	_, err = manager.Database.Exec(context.Background(), `CREATE TABLE IF NOT EXISTS datastore.objects (
 		data_id numeric(20) NOT NULL DEFAULT nextval('datastore.object_data_id_seq') PRIMARY KEY CHECK (data_id BETWEEN 0 AND 18446744073709551615),
 		deleted boolean NOT NULL DEFAULT FALSE,
 		owner numeric(20) CHECK (owner BETWEEN 0 AND 18446744073709551615), -- Wii U/3DS clients only need a uint32, but the Switch uses uint64 PIDs
@@ -116,7 +118,7 @@ func (commonProtocol *CommonProtocol) SetManager(manager *common_globals.DataSto
 	// * one "pending" versions (updates) by calling PrepareUpdateObject more than once
 	// * without completing them. Each of these pending versions is valid, and can be
 	// * completed independently, so each needs to be tracked separately
-	_, err = manager.Database.Exec(`CREATE TABLE IF NOT EXISTS datastore.object_versions (
+	_, err = manager.Database.Exec(context.Background(), `CREATE TABLE IF NOT EXISTS datastore.object_versions (
 		data_id numeric(20) REFERENCES datastore.objects(data_id),
 		version numeric(10) CHECK (version BETWEEN 0 AND 4294967295),
 		size numeric(10) CHECK (size BETWEEN 0 AND 4294967295),
@@ -133,7 +135,7 @@ func (commonProtocol *CommonProtocol) SetManager(manager *common_globals.DataSto
 
 	// * Object persistence is handled at the user level,
 	// * not the object level
-	_, err = manager.Database.Exec(`CREATE TABLE IF NOT EXISTS datastore.persistence_slots (
+	_, err = manager.Database.Exec(context.Background(), `CREATE TABLE IF NOT EXISTS datastore.persistence_slots (
 		pid numeric(20) CHECK (pid BETWEEN 0 AND 18446744073709551615),
 		slot int CHECK (slot BETWEEN 0 AND 15),
 		data_id numeric(20) REFERENCES datastore.objects(data_id),
@@ -144,7 +146,7 @@ func (commonProtocol *CommonProtocol) SetManager(manager *common_globals.DataSto
 		return
 	}
 
-	_, err = manager.Database.Exec(`CREATE TABLE IF NOT EXISTS datastore.rating_slots (
+	_, err = manager.Database.Exec(context.Background(), `CREATE TABLE IF NOT EXISTS datastore.rating_slots (
 		data_id numeric(20) NOT NULL REFERENCES datastore.objects(data_id),
 		total_value numeric(20) NOT NULL CHECK (total_value BETWEEN -9223372036854775808 AND 9223372036854775807),
 		rating_count numeric(10) NOT NULL DEFAULT 0 CHECK (rating_count BETWEEN 0 AND 4294967295),
@@ -179,7 +181,7 @@ func (commonProtocol *CommonProtocol) SetManager(manager *common_globals.DataSto
 	}
 
 	// * The rating log as used by NEX. For actual logs, see rating_history
-	_, err = manager.Database.Exec(`CREATE TABLE IF NOT EXISTS datastore.rating_logs (
+	_, err = manager.Database.Exec(context.Background(), `CREATE TABLE IF NOT EXISTS datastore.rating_logs (
 		data_id numeric(20),
 		slot smallint,
 		pid numeric(20) CHECK (pid BETWEEN 0 AND 18446744073709551615),
@@ -200,7 +202,7 @@ func (commonProtocol *CommonProtocol) SetManager(manager *common_globals.DataSto
 	// * remove them if need be. If a rating needs to be removed, then the total_value and rating_count
 	// * values need to be recomputed
 	// TODO - Use this log to compute total_value and rating_count on the fly? Modifiable ratings with rounded totals make this special. From the wiki: "For example, if a user rates -10 (the total is rounded to 0), another user rates 3 (the total is 3), and the first user changes their rating to 1, the total becomes <code>3 - (-10) + 1 = 14</code>"
-	_, err = manager.Database.Exec(`CREATE TABLE IF NOT EXISTS datastore.rating_history (
+	_, err = manager.Database.Exec(context.Background(), `CREATE TABLE IF NOT EXISTS datastore.rating_history (
 		id bigserial PRIMARY KEY,
 		data_id numeric(20) NOT NULL,
 		slot smallint NOT NULL,
@@ -215,25 +217,25 @@ func (commonProtocol *CommonProtocol) SetManager(manager *common_globals.DataSto
 		return
 	}
 
-	_, err = manager.Database.Exec(`CREATE INDEX IF NOT EXISTS rating_history_slot_pid_idx ON datastore.rating_history (data_id, slot, pid)`)
+	_, err = manager.Database.Exec(context.Background(), `CREATE INDEX IF NOT EXISTS rating_history_slot_pid_idx ON datastore.rating_history (data_id, slot, pid)`)
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
 		return
 	}
 
-	_, err = manager.Database.Exec(`CREATE INDEX IF NOT EXISTS rating_history_pid_idx ON datastore.rating_history (pid)`)
+	_, err = manager.Database.Exec(context.Background(), `CREATE INDEX IF NOT EXISTS rating_history_pid_idx ON datastore.rating_history (pid)`)
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
 		return
 	}
 
-	_, err = manager.Database.Exec(`CREATE SEQUENCE IF NOT EXISTS datastore.notification_id_seq`)
+	_, err = manager.Database.Exec(context.Background(), `CREATE SEQUENCE IF NOT EXISTS datastore.notification_id_seq`)
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
 		return
 	}
 
-	_, err = manager.Database.Exec(`CREATE TABLE IF NOT EXISTS datastore.notifications (
+	_, err = manager.Database.Exec(context.Background(), `CREATE TABLE IF NOT EXISTS datastore.notifications (
 		id numeric(20) NOT NULL DEFAULT nextval('datastore.notification_id_seq') PRIMARY KEY CHECK (id BETWEEN 0 AND 18446744073709551615),
 		read boolean NOT NULL DEFAULT FALSE,
 		recipient_id numeric(20) CHECK (recipient_id BETWEEN 0 AND 18446744073709551615),
@@ -254,7 +256,7 @@ func (commonProtocol *CommonProtocol) SetManager(manager *common_globals.DataSto
 
 	// * Sorting by name in SearchObject(Light) ignores case and accents
 	// * (for example "e", "E" and "é" sort the same)
-	_, err = manager.Database.Exec(`CREATE COLLATION IF NOT EXISTS datastore.search_name (
+	_, err = manager.Database.Exec(context.Background(), `CREATE COLLATION IF NOT EXISTS datastore.search_name (
 		provider = icu,
 		locale = 'und-u-ks-level1',
 		deterministic = false
@@ -267,7 +269,7 @@ func (commonProtocol *CommonProtocol) SetManager(manager *common_globals.DataSto
 	// * Caches SearchObject(Light) results per-user if the cache is enabled. Unsure if
 	// * doing this per-user is correct, but given how much SearchObject(Light) relies
 	// * on knowing who the caller is (for "own objects", friends, etc.) this FEELS right
-	_, err = manager.Database.Exec(`CREATE TABLE IF NOT EXISTS datastore.search_cache (
+	_, err = manager.Database.Exec(context.Background(), `CREATE TABLE IF NOT EXISTS datastore.search_cache (
 		pid numeric(20) NOT NULL CHECK (pid BETWEEN 0 AND 18446744073709551615),
 		param bytea NOT NULL, -- Lazy way to detect the same parameters
 		response bytea NOT NULL, -- Lazy way to store the results

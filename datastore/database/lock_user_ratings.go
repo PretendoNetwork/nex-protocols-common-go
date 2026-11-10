@@ -1,6 +1,8 @@
 package database
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
@@ -11,7 +13,7 @@ func LockUserRatings(database common_globals.Database, manager *common_globals.D
 	expirationDate := manager.CalculateRatingExpirationTime(settings)
 
 	// TODO - Check rows affected?
-	_, err := database.Exec(`
+	_, err := database.Exec(context.Background(), `
 		UPDATE datastore.rating_logs
 		SET locked_until = $4
 		WHERE pid = $1 AND data_id = $2 AND slot = $3

@@ -1,6 +1,7 @@
 package database
 
 import (
+	"context"
 	"time"
 
 	"github.com/PretendoNetwork/nex-go/v2"
@@ -15,13 +16,13 @@ func InsertCachedSearchObjectResponse(database common_globals.Database, manager 
 	}
 
 	// * Get rid of old expired caches
-	_, err := database.Exec(`DELETE FROM datastore.search_cache WHERE expiration_date <= (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')`)
+	_, err := database.Exec(context.Background(), `DELETE FROM datastore.search_cache WHERE expiration_date <= (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')`)
 	if err != nil {
 		// TODO - Send more specific errors?
 		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
-	_, err = database.Exec(`
+	_, err = database.Exec(context.Background(), `
 		INSERT INTO datastore.search_cache (
 			pid,
 			param,

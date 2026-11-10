@@ -1,19 +1,20 @@
 package database
 
 import (
-	"database/sql"
+	"context"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
 )
 
 func sendObjectNotifications(database common_globals.Database, manager *common_globals.DataStoreManager, dataID types.UInt64, flag datastore_constants.DataFlag, senderPID types.PID) *nex.Error {
 	var metaInfo datastore_types.DataStoreMetaInfo
 
-	err := database.QueryRow(`
+	err := database.QueryRow(context.Background(), `
 		SELECT
 			owner,
 			access_permission,
@@ -28,7 +29,7 @@ func sendObjectNotifications(database common_globals.Database, manager *common_g
 	)
 
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if err == pgx.ErrNoRows {
 			return nex.NewError(nex.ResultCodes.DataStore.NotFound, err.Error())
 		}
 

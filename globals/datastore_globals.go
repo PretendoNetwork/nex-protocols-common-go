@@ -2,7 +2,6 @@ package common_globals
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/url"
@@ -15,6 +14,9 @@ import (
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/minio/minio-go/v7"
 )
 
@@ -142,9 +144,9 @@ func NewMinIOManager(minioClient *minio.Client) *MinIOManager {
 // itself and a transaction satisfy this, so that handlers can run
 // their queries inside a transaction when they need to
 type Database interface {
-	Exec(query string, args ...any) (sql.Result, error)
-	Query(query string, args ...any) (*sql.Rows, error)
-	QueryRow(query string, args ...any) *sql.Row
+	Exec(ctx context.Context, query string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, query string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, query string, args ...any) pgx.Row
 }
 
 // DataStoreManager manages a DataStore instance
@@ -537,17 +539,17 @@ func (dsm *DataStoreManager) getNotificationRecipients(ownerPID types.PID, permi
 // Every database method takes a Database, so a transaction can be given
 // to them in place of the managers own database in case a method needs
 // to roll data back on errors
-func (dsm DataStoreManager) BeginTransaction() (*sql.Tx, error) {
-	database, ok := dsm.Database.(*sql.DB)
+func (dsm DataStoreManager) BeginTransaction() (pgx.Tx, error) {
+	database, ok := dsm.Database.(*pgxpool.Pool)
 	if !ok {
 		return nil, errors.New("manager is already using a transaction")
 	}
 
-	return database.Begin()
+	return database.Begin(context.Background())
 }
 
 // NewDataStoreManager returns a new DataStoreManager
-func NewDataStoreManager(endpoint *nex.PRUDPEndPoint, db *sql.DB) *DataStoreManager {
+func NewDataStoreManager(endpoint *nex.PRUDPEndPoint, db *pgxpool.Pool) *DataStoreManager {
 	dsm := &DataStoreManager{
 		Database: db,
 		Endpoint: endpoint,

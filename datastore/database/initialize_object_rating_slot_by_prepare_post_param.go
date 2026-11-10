@@ -1,6 +1,8 @@
 package database
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
@@ -11,7 +13,7 @@ func InitializeObjectRatingSlotByPreparePostParam(database common_globals.Databa
 	var objectExists bool
 	var slotExists bool
 
-	err := database.QueryRow(`
+	err := database.QueryRow(context.Background(), `
 		SELECT
 			EXISTS (SELECT 1 FROM datastore.objects WHERE data_id = $1),
 			EXISTS (SELECT 1 FROM datastore.rating_slots WHERE data_id = $1 AND slot = $2)

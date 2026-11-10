@@ -1,6 +1,7 @@
 package datastore
 
 import (
+	"context"
 	"time"
 
 	"github.com/PretendoNetwork/nex-go/v2"
@@ -33,7 +34,7 @@ func (commonProtocol *CommonProtocol) completePostObjects(err error, packet nex.
 	}
 
 	// * Does nothing once the transaction has been committed successfully
-	defer transaction.Rollback()
+	defer transaction.Rollback(context.Background())
 
 	// TODO - This runs up to BATCH_PROCESSING_CAPACITY*4 (400) queries. Create some native batch versions of these functions?
 	for _, dataID := range dataIDs {
@@ -79,7 +80,7 @@ func (commonProtocol *CommonProtocol) completePostObjects(err error, packet nex.
 		}
 	}
 
-	if err := transaction.Commit(); err != nil {
+	if err := transaction.Commit(context.Background()); err != nil {
 		// TODO - Send more specific errors?
 		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
