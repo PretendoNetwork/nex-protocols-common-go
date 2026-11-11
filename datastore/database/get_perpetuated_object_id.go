@@ -17,8 +17,11 @@ func GetPerpetuatedObjectID(database common_globals.Database, ownerPID types.PID
 		SELECT s.data_id
 		FROM datastore.persistence_slots s
 		JOIN datastore.objects o ON o.data_id = s.data_id
-		WHERE s.pid=$1 AND s.slot=$2 AND o.deleted=false
-	`, ownerPID, slot).Scan(&dataID)
+		WHERE s.pid=@pid AND s.slot=@slot AND o.deleted=false
+	`, pgx.StrictNamedArgs{
+		"pid":  ownerPID,
+		"slot": slot,
+	}).Scan(&dataID)
 
 	if err != nil {
 		if err == pgx.ErrNoRows {

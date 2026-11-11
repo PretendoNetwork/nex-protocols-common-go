@@ -13,7 +13,9 @@ import (
 func ObjectCreationDate(database common_globals.Database, dataID types.UInt64) (time.Time, *nex.Error) {
 	var creationDate time.Time
 
-	err := database.QueryRow(context.Background(), `SELECT creation_date FROM datastore.objects WHERE data_id=$1 AND deleted=false`, dataID).Scan(&creationDate)
+	err := database.QueryRow(context.Background(), `SELECT creation_date FROM datastore.objects WHERE data_id=@data_id AND deleted=false`, pgx.StrictNamedArgs{
+		"data_id": dataID,
+	}).Scan(&creationDate)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return creationDate, nex.NewError(nex.ResultCodes.DataStore.NotFound, err.Error())

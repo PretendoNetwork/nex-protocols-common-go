@@ -9,14 +9,17 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func GetCachedSearchObjectResponse(database common_globals.Database, pid types.PID, encodedParam []byte) ([]byte, *nex.Error) {
+func GetCachedSearchObjectResponse(database common_globals.Database, pid types.PID, cacheKey []byte) ([]byte, *nex.Error) {
 	var response []byte
 
 	err := database.QueryRow(context.Background(), `
 		SELECT response
 		FROM datastore.search_cache
-		WHERE pid = $1 AND param = $2 AND expiration_date > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
-	`, pid, encodedParam).Scan(&response)
+		WHERE pid = @pid AND param = @cache_key AND expiration_date > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+	`, pgx.StrictNamedArgs{
+		"pid":       pid,
+		"cache_key": cacheKey,
+	}).Scan(&response)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			// * No cache or its expired

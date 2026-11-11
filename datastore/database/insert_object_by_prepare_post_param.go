@@ -14,6 +14,7 @@ import (
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
 )
 
 func InsertObjectByPreparePostParam(database common_globals.Database, manager *common_globals.DataStoreManager, ownerPID types.PID, param datastore_types.DataStorePreparePostParam) (uint64, *nex.Error) {
@@ -194,30 +195,30 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 			update_password,
 			expiration_date
 		) VALUES (
-			$1,
-			$2,
-			$3,
-			NULLIF($4, ''::bytea),
-			$5,
-			$6,
-			$7,
-			$8,
-			$9,
-			$10,
-			$11,
-			ARRAY(SELECT tag FROM unnest($12::text[]) AS tag ORDER BY tag COLLATE "C"),
-			$13,
-			$14,
-			$15,
-			$16,
-			$17,
-			$18,
-			$19,
-			$20,
-			$21,
-			$22,
-			$23,
-			$24
+			@owner,
+			@name,
+			@data_type,
+			NULLIF(@meta_binary, ''::bytea),
+			@access_permission,
+			@access_permission_recipients,
+			@update_permission,
+			@update_permission_recipients,
+			@raw_flags,
+			@expiration_days,
+			@refer_data_id,
+			ARRAY(SELECT tag FROM unnest(@tags::text[]) AS tag ORDER BY tag COLLATE "C"),
+			@persistence_slot_id,
+			@needs_review,
+			@update_expiration_on_reference,
+			@use_read_lock,
+			@notify_access_recipients_on_creation,
+			@notify_access_recipients_on_update,
+			@not_use_file_server,
+			@need_upload_completion,
+			@status,
+			@access_password,
+			@update_password,
+			@expiration_date
 		) RETURNING data_id
 	)
 	INSERT INTO datastore.object_versions (
@@ -228,36 +229,37 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 		preparer,
 		completed
 	)
-	SELECT data_id, 1, $25, $26, $1, $27 FROM object
+	SELECT data_id, 1, @size, @extra_data, @owner, @completed FROM object
 	RETURNING data_id`,
-		ownerPID,
-		param.Name,
-		param.DataType,
-		param.MetaBinary,
-		param.Permission.Permission,
-		param.Permission.RecipientIDs,
-		param.DelPermission.Permission,
-		param.DelPermission.RecipientIDs,
-		param.Flag,
-		param.Period,
-		param.ReferDataID,
-		param.Tags,
-		param.PersistenceInitParam.PersistenceSlotID,
-		needsReview,
-		updateExpirationOnReference,
-		useReadLock,
-		notifyAccessRecipientsOnCreation,
-		notifyAccessRecipientsOnUpdate,
-		notUseFileServer,
-		needUploadCompletion,
-		status,
-		accessPassword,
-		updatePassword,
-		expirationDate,
-		param.Size,
-		param.ExtraData,
-		uploadCompleted,
-	).Scan(&dataID)
+		pgx.StrictNamedArgs{
+			"owner":                                ownerPID,
+			"name":                                 param.Name,
+			"data_type":                            param.DataType,
+			"meta_binary":                          param.MetaBinary,
+			"access_permission":                    param.Permission.Permission,
+			"access_permission_recipients":         param.Permission.RecipientIDs,
+			"update_permission":                    param.DelPermission.Permission,
+			"update_permission_recipients":         param.DelPermission.RecipientIDs,
+			"raw_flags":                            param.Flag,
+			"expiration_days":                      param.Period,
+			"refer_data_id":                        param.ReferDataID,
+			"tags":                                 param.Tags,
+			"persistence_slot_id":                  param.PersistenceInitParam.PersistenceSlotID,
+			"needs_review":                         needsReview,
+			"update_expiration_on_reference":       updateExpirationOnReference,
+			"use_read_lock":                        useReadLock,
+			"notify_access_recipients_on_creation": notifyAccessRecipientsOnCreation,
+			"notify_access_recipients_on_update":   notifyAccessRecipientsOnUpdate,
+			"not_use_file_server":                  notUseFileServer,
+			"need_upload_completion":               needUploadCompletion,
+			"status":                               status,
+			"access_password":                      accessPassword,
+			"update_password":                      updatePassword,
+			"expiration_date":                      expirationDate,
+			"size":                                 param.Size,
+			"extra_data":                           param.ExtraData,
+			"completed":                            uploadCompleted,
+		}).Scan(&dataID)
 
 	if err != nil {
 		// TODO - Send more specific errors?

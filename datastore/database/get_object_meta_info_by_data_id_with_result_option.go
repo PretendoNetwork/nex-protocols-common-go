@@ -37,14 +37,19 @@ func GetObjectMetaInfoByDataIDWithResultOption(database common_globals.Database,
 			raw_flags,
 			last_reference_date,
 			expiration_date,
-			CASE WHEN $2 THEN tags END,
-			CASE WHEN $3 THEN meta_binary END,
-			CASE WHEN $4 THEN access_permission_recipients END,
-			CASE WHEN $4 THEN update_permission_recipients END
+			CASE WHEN @populate_tags THEN tags END,
+			CASE WHEN @populate_meta_binary THEN meta_binary END,
+			CASE WHEN @populate_recipient_ids THEN access_permission_recipients END,
+			CASE WHEN @populate_recipient_ids THEN update_permission_recipients END
 		FROM datastore.objects o
 		JOIN datastore.object_versions v ON v.data_id = o.data_id AND v.version = (SELECT MAX(version) FROM datastore.object_versions WHERE data_id = o.data_id AND completed = true)
-		WHERE o.data_id = $1
-	`, dataID, populateTags, populateMetaBinary, populateRecipientIDs).Scan(
+		WHERE o.data_id = @data_id
+	`, pgx.StrictNamedArgs{
+		"data_id":                dataID,
+		"populate_tags":          populateTags,
+		"populate_meta_binary":   populateMetaBinary,
+		"populate_recipient_ids": populateRecipientIDs,
+	}).Scan(
 		&metaInfo.DataID,
 		&metaInfo.OwnerID,
 		&metaInfo.Size,

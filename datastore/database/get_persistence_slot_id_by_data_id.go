@@ -13,7 +13,9 @@ import (
 func GetPersistenceSlotIDByDataID(database common_globals.Database, dataID types.UInt64) (uint16, *nex.Error) {
 	var slot uint16
 
-	err := database.QueryRow(context.Background(), `SELECT slot FROM datastore.persistence_slots WHERE data_id=$1`, dataID).Scan(&slot)
+	err := database.QueryRow(context.Background(), `SELECT slot FROM datastore.persistence_slots WHERE data_id=@data_id`, pgx.StrictNamedArgs{
+		"data_id": dataID,
+	}).Scan(&slot)
 
 	if err != nil {
 		if err == pgx.ErrNoRows {

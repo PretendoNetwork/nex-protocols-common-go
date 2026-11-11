@@ -16,8 +16,11 @@ func GetAccessObjectInfoByPersistenceTarget(database common_globals.Database, pe
 	var accessPassword types.UInt64                // * Only used for error responses
 
 	err := database.QueryRow(context.Background(),
-		`SELECT data_id FROM datastore.persistence_slots WHERE pid=$1 AND slot=$2`,
-		persistenceTarget.OwnerID, persistenceTarget.PersistenceSlotID,
+		`SELECT data_id FROM datastore.persistence_slots WHERE pid=@pid AND slot=@slot`,
+		pgx.StrictNamedArgs{
+			"pid":  persistenceTarget.OwnerID,
+			"slot": persistenceTarget.PersistenceSlotID,
+		},
 	).Scan(&dataID)
 
 	if err != nil {

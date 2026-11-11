@@ -6,6 +6,7 @@ import (
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
+	"github.com/jackc/pgx/v5"
 )
 
 func PerpetuateObject(database common_globals.Database, ownerPID types.PID, slot types.UInt16, dataID uint64) *nex.Error {
@@ -17,21 +18,25 @@ func PerpetuateObject(database common_globals.Database, ownerPID types.PID, slot
 		slot,
 		data_id
 	) VALUES (
-		$1,
-		$2,
-		$3
+		@pid,
+		@slot,
+		@data_id
 	) ON CONFLICT (pid, slot) DO UPDATE SET data_id = EXCLUDED.data_id`,
-		ownerPID,
-		slot,
-		dataID,
-	)
+		pgx.StrictNamedArgs{
+			"pid":     ownerPID,
+			"slot":    slot,
+			"data_id": dataID,
+		})
 
 	if err != nil {
 		// TODO - Send more specific errors?
 		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
-	_, err = database.Exec(context.Background(), `UPDATE datastore.objects SET expiration_date = $1 WHERE data_id=$2`, types.NewPermanentDateTime(), dataID)
+	_, err = database.Exec(context.Background(), `UPDATE datastore.objects SET expiration_date = @expiration_date WHERE data_id=@data_id`, pgx.StrictNamedArgs{
+		"expiration_date": types.NewPermanentDateTime(),
+		"data_id":         dataID,
+	})
 	if err != nil {
 		// TODO - Send more specific errors?
 		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())

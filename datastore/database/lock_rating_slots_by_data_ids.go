@@ -6,16 +6,19 @@ import (
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
+	"github.com/jackc/pgx/v5"
 )
 
 func LockRatingSlotsByDataIDs(database common_globals.Database, dataIDs types.List[types.UInt64]) *nex.Error {
 	_, err := database.Exec(context.Background(), `
 		SELECT 1
 		FROM datastore.rating_slots
-		WHERE data_id = ANY($1::numeric[])
+		WHERE data_id = ANY(@data_ids::numeric[])
 		ORDER BY data_id, slot
 		FOR UPDATE
-	`, dataIDs)
+	`, pgx.StrictNamedArgs{
+		"data_ids": dataIDs,
+	})
 	if err != nil {
 		// TODO - Send more specific errors?
 		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())

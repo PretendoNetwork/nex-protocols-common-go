@@ -21,7 +21,10 @@ func sendObjectNotifications(database common_globals.Database, manager *common_g
 			access_permission_recipients,
 			raw_flags
 		FROM datastore.objects
-		WHERE data_id=$1`, dataID).Scan(
+		WHERE data_id=@data_id
+	`, pgx.StrictNamedArgs{
+		"data_id": dataID,
+	}).Scan(
 		&metaInfo.OwnerID,
 		&metaInfo.Permission.Permission,
 		&metaInfo.Permission.RecipientIDs,

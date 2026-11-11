@@ -7,6 +7,7 @@ import (
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
 )
 
 func InitializeRatingSlotsByDataStoreRatingTargets(database common_globals.Database, targets types.List[datastore_types.DataStoreRatingTarget], params types.List[datastore_types.DataStorePreparePostParam]) *nex.Error {
@@ -25,8 +26,11 @@ func InitializeRatingSlotsByDataStoreRatingTargets(database common_globals.Datab
 
 	err := database.QueryRow(context.Background(), `
 		SELECT COALESCE(array_agg(target.position - 1 ORDER BY target.data_id, target.slot, target.position), '{}')
-		FROM unnest($1::numeric[], $2::smallint[]) WITH ORDINALITY AS target(data_id, slot, position)
-	`, dataIDs, slots).Scan(&positions)
+		FROM unnest(@data_ids::numeric[], @slots::smallint[]) WITH ORDINALITY AS target(data_id, slot, position)
+	`, pgx.StrictNamedArgs{
+		"data_ids": dataIDs,
+		"slots":    slots,
+	}).Scan(&positions)
 	if err != nil {
 		// TODO - Send more specific errors?
 		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())

@@ -24,8 +24,12 @@ func GetUserRatingLog(database common_globals.Database, dataID types.UInt64, slo
 			value,
 			locked_until
 		FROM datastore.rating_logs
-		WHERE data_id = $1 AND slot = $2 AND pid = $3
-	`, dataID, slot, pid).Scan(&ratingValue, &lockedUntil)
+		WHERE data_id = @data_id AND slot = @slot AND pid = @pid
+	`, pgx.StrictNamedArgs{
+		"data_id": dataID,
+		"slot":    slot,
+		"pid":     pid,
+	}).Scan(&ratingValue, &lockedUntil)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			// * This is valid, not everyone has ratings stored

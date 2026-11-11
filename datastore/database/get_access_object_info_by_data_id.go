@@ -39,7 +39,10 @@ func GetAccessObjectInfoByDataID(database common_globals.Database, dataID types.
 			access_password
 		FROM datastore.objects o
 		JOIN datastore.object_versions v ON v.data_id = o.data_id AND v.version = (SELECT MAX(version) FROM datastore.object_versions WHERE data_id = o.data_id AND completed = true)
-		WHERE o.data_id=$1 AND deleted=false AND expiration_date > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AND status NOT IN (1, 3, 4)`, dataID).Scan(
+		WHERE o.data_id=@data_id AND deleted=false AND expiration_date > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AND status NOT IN (1, 3, 4)
+		`, pgx.StrictNamedArgs{
+		"data_id": dataID,
+	}).Scan(
 		&metaInfo.DataID,
 		&metaInfo.OwnerID,
 		&metaInfo.Size,

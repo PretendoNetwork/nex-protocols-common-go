@@ -19,8 +19,11 @@ func GetObjectRatingByDataIDAndSlot(database common_globals.Database, dataID typ
 			rating_count,
 			initial_value
 		FROM datastore.rating_slots
-		WHERE data_id=$1 AND slot=$2
-		`, dataID, slot).Scan(&ratingInfo.TotalValue, &ratingInfo.Count, &ratingInfo.InitialValue)
+		WHERE data_id=@data_id AND slot=@slot
+	`, pgx.StrictNamedArgs{
+		"data_id": dataID,
+		"slot":    slot,
+	}).Scan(&ratingInfo.TotalValue, &ratingInfo.Count, &ratingInfo.InitialValue)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return ratingInfo, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Rating slot not found")

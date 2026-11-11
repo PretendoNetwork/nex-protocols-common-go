@@ -7,6 +7,7 @@ import (
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
 )
 
 func GetObjectPasswords(database common_globals.Database, caller types.PID, dataIDs types.List[types.UInt64]) (types.List[datastore_types.DataStorePasswordInfo], types.List[types.QResult], *nex.Error) {
@@ -27,23 +28,23 @@ func GetObjectPasswords(database common_globals.Database, caller types.PID, data
 			COALESCE(o.access_password, 0) AS access_password,
 			COALESCE(o.update_password, 0) AS update_password,
 			CASE
-				WHEN o.data_id IS NULL THEN $1::bigint -- data_id is invalid
-				WHEN o.owner != $2 THEN $3::bigint -- caller does not own the object
-				ELSE $4::bigint -- all is well
+				WHEN o.data_id IS NULL THEN @not_found::bigint -- data_id is invalid
+				WHEN o.owner != @caller THEN @permission_denied::bigint -- caller does not own the object
+				ELSE @success::bigint -- all is well
 			END AS result_code
-		FROM unnest($5::bigint[]) WITH ORDINALITY AS input(data_id, position)
+		FROM unnest(@data_ids::bigint[]) WITH ORDINALITY AS input(data_id, position)
 		LEFT JOIN (
 			datastore.objects o
 			JOIN datastore.object_versions v ON v.data_id = o.data_id AND v.version = 1 AND v.completed = true
 		) ON input.data_id = o.data_id AND o.deleted = false AND o.expiration_date > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AND o.status NOT IN (1, 3, 4)
 		ORDER BY input.position
-	`,
-		nex.ResultCodes.DataStore.NotFound,
-		caller,
-		nex.ResultCodes.DataStore.PermissionDenied,
-		nex.ResultCodes.DataStore.Unknown, // * Used here to indicate a success
-		dataIDs,
-	)
+	`, pgx.StrictNamedArgs{
+		"not_found":         nex.ResultCodes.DataStore.NotFound,
+		"caller":            caller,
+		"permission_denied": nex.ResultCodes.DataStore.PermissionDenied,
+		"success":           nex.ResultCodes.DataStore.Unknown, // * Used here to indicate a success
+		"data_ids":          dataIDs,
+	})
 	if err != nil {
 		return passwordInfos, results, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}

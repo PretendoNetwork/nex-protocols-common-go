@@ -17,8 +17,10 @@ func ObjectUploaded(database common_globals.Database, dataID types.UInt64) (bool
 		SELECT v.completed
 		FROM datastore.objects o
 		JOIN datastore.object_versions v ON v.data_id = o.data_id AND v.version = 1
-		WHERE o.data_id=$1 AND o.deleted=false
-	`, dataID).Scan(&uploaded)
+		WHERE o.data_id=@data_id AND o.deleted=false
+	`, pgx.StrictNamedArgs{
+		"data_id": dataID,
+	}).Scan(&uploaded)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return false, nex.NewError(nex.ResultCodes.DataStore.NotFound, err.Error())

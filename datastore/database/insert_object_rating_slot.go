@@ -7,6 +7,7 @@ import (
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
 )
 
 func insertObjectRatingSlot(database common_globals.Database, dataID uint64, ratingInitParam datastore_types.DataStoreRatingInitParamWithSlot) *nex.Error {
@@ -35,39 +36,40 @@ func insertObjectRatingSlot(database common_globals.Database, dataID uint64, rat
 		use_minimum,
 		use_maximum
 	) VALUES (
-		$1,
-		$2,
-		$3,
-		$4,
-		$5,
-		$6,
-		$7,
-		$7,
-		$8,
-		$9,
-		$10,
-		$11,
-		$12,
-		$13,
-		$14,
-		$15
+		@data_id,
+		@slot,
+		@raw_flags,
+		@raw_internal_flags,
+		@minimum_value,
+		@maximum_value,
+		@initial_value,
+		@initial_value,
+		@lock_type,
+		@lock_period_duration,
+		@lock_period_hour,
+		@allow_multiple_ratings,
+		@round_negatives,
+		@disable_self_rating,
+		@use_minimum,
+		@use_maximum
 	) ON CONFLICT (data_id, slot) DO NOTHING`,
-		dataID,
-		ratingInitParam.Slot,
-		ratingInitParam.Param.Flag,
-		ratingInitParam.Param.InternalFlag,
-		ratingInitParam.Param.RangeMin,
-		ratingInitParam.Param.RangeMax,
-		ratingInitParam.Param.InitialValue,
-		ratingInitParam.Param.LockType,
-		ratingInitParam.Param.PeriodDuration,
-		ratingInitParam.Param.PeriodHour,
-		allowMultipleRatings,
-		roundNegatives,
-		disableSelfRating,
-		useMinimum,
-		useMaximum,
-	)
+		pgx.StrictNamedArgs{
+			"data_id":                dataID,
+			"slot":                   ratingInitParam.Slot,
+			"raw_flags":              ratingInitParam.Param.Flag,
+			"raw_internal_flags":     ratingInitParam.Param.InternalFlag,
+			"minimum_value":          ratingInitParam.Param.RangeMin,
+			"maximum_value":          ratingInitParam.Param.RangeMax,
+			"initial_value":          ratingInitParam.Param.InitialValue,
+			"lock_type":              ratingInitParam.Param.LockType,
+			"lock_period_duration":   ratingInitParam.Param.PeriodDuration,
+			"lock_period_hour":       ratingInitParam.Param.PeriodHour,
+			"allow_multiple_ratings": allowMultipleRatings,
+			"round_negatives":        roundNegatives,
+			"disable_self_rating":    disableSelfRating,
+			"use_minimum":            useMinimum,
+			"use_maximum":            useMaximum,
+		})
 
 	if err != nil {
 		// TODO - Send more specific errors?

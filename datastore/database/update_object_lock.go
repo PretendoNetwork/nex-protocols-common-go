@@ -19,8 +19,10 @@ func UpdateObjectLock(database common_globals.Database, dataID types.UInt64, loc
 			COALESCE(lock_id, 0)
 		FROM datastore.objects o
 		JOIN datastore.object_versions v ON v.data_id = o.data_id AND v.version = 1
-		WHERE o.data_id=$1 AND o.deleted=false AND v.completed=true
-	`, dataID).Scan(&useReadLock, &currentLockID)
+		WHERE o.data_id=@data_id AND o.deleted=false AND v.completed=true
+	`, pgx.StrictNamedArgs{
+		"data_id": dataID,
+	}).Scan(&useReadLock, &currentLockID)
 
 	if err != nil {
 		if err == pgx.ErrNoRows {
@@ -46,7 +48,10 @@ func UpdateObjectLock(database common_globals.Database, dataID types.UInt64, loc
 	// * the real servers work
 	// * https://nintendo.wiki/wiki/Nintendo_Network/NEX/Protocols/DataStoreProtocol#Object_Lock_ID
 	if currentLockID != lockID {
-		_, err := database.Exec(context.Background(), `UPDATE datastore.objects SET lock_id = $1 WHERE data_id=$2`, lockID, dataID)
+		_, err := database.Exec(context.Background(), `UPDATE datastore.objects SET lock_id = @lock_id WHERE data_id=@data_id`, pgx.StrictNamedArgs{
+			"lock_id": lockID,
+			"data_id": dataID,
+		})
 		if err != nil {
 			// TODO - Send more specific errors?
 			return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())

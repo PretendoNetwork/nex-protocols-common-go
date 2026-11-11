@@ -16,8 +16,11 @@ func GetObjectUpdatePreparer(database common_globals.Database, dataID types.UInt
 		SELECT v.preparer
 		FROM datastore.object_versions v
 		JOIN datastore.objects o ON o.data_id = v.data_id
-		WHERE v.data_id = $1 AND v.version = $2 AND v.version > 1 AND o.deleted = false
-	`, dataID, version).Scan(&preparer)
+		WHERE v.data_id = @data_id AND v.version = @version AND v.version > 1 AND o.deleted = false
+	`, pgx.StrictNamedArgs{
+		"data_id": dataID,
+		"version": version,
+	}).Scan(&preparer)
 
 	if err != nil {
 		if err == pgx.ErrNoRows {

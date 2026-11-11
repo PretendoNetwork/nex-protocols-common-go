@@ -12,7 +12,9 @@ import (
 func ObjectOwner(database common_globals.Database, dataID types.UInt64) (types.PID, *nex.Error) {
 	var owner types.PID
 
-	err := database.QueryRow(context.Background(), `SELECT owner FROM datastore.objects WHERE data_id=$1 AND deleted=false`, dataID).Scan(&owner)
+	err := database.QueryRow(context.Background(), `SELECT owner FROM datastore.objects WHERE data_id=@data_id AND deleted=false`, pgx.StrictNamedArgs{
+		"data_id": dataID,
+	}).Scan(&owner)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return owner, nex.NewError(nex.ResultCodes.DataStore.NotFound, err.Error())

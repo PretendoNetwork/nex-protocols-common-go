@@ -7,6 +7,7 @@ import (
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
 )
 
 func LockRatingSlotsByDataStoreRatingTargets(database common_globals.Database, targets types.List[datastore_types.DataStoreRatingTarget]) *nex.Error {
@@ -21,10 +22,13 @@ func LockRatingSlotsByDataStoreRatingTargets(database common_globals.Database, t
 	_, err := database.Exec(context.Background(), `
 		SELECT 1
 		FROM datastore.rating_slots
-		WHERE (data_id, slot) IN (SELECT * FROM unnest($1::numeric[], $2::smallint[]))
+		WHERE (data_id, slot) IN (SELECT * FROM unnest(@data_ids::numeric[], @slots::smallint[]))
 		ORDER BY data_id, slot
 		FOR UPDATE
-	`, dataIDs, slots)
+	`, pgx.StrictNamedArgs{
+		"data_ids": dataIDs,
+		"slots":    slots,
+	})
 	if err != nil {
 		// TODO - Send more specific errors?
 		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())

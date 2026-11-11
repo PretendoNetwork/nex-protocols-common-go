@@ -25,11 +25,11 @@ func GetObjectRatingSlotSettings(database common_globals.Database, dataID types.
 			lock_period_hour,
 			lock_period_duration
 		FROM datastore.rating_slots
-		WHERE data_id=$1 AND slot=$2
-	`,
-		dataID,
-		slot,
-	).Scan(
+		WHERE data_id=@data_id AND slot=@slot
+	`, pgx.StrictNamedArgs{
+		"data_id": dataID,
+		"slot":    slot,
+	}).Scan(
 		&ratingSettings.Flag,
 		&ratingSettings.InternalFlag,
 		&ratingSettings.LockType,

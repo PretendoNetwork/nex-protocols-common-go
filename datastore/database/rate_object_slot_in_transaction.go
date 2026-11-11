@@ -10,6 +10,7 @@ import (
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -18,9 +19,12 @@ func rateObjectSlotInTransaction(database common_globals.Database, manager *comm
 	_, err := database.Exec(context.Background(), `
 		SELECT 1
 		FROM datastore.rating_slots
-		WHERE data_id = $1 AND slot = $2
+		WHERE data_id = @data_id AND slot = @slot
 		FOR UPDATE
-	`, dataID, slot)
+	`, pgx.StrictNamedArgs{
+		"data_id": dataID,
+		"slot":    slot,
+	})
 	if err != nil {
 		// TODO - Send more specific errors?
 		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
@@ -45,7 +49,7 @@ func rateObjectSlotInTransaction(database common_globals.Database, manager *comm
 				SELECT h.value
 				FROM datastore.rating_history h
 				JOIN datastore.rating_slots rs ON rs.data_id = h.data_id AND rs.slot = h.slot
-				WHERE h.data_id = $1 AND h.slot = $2 AND h.pid = $3 AND NOT h.removed AND rs.allow_multiple_ratings
+				WHERE h.data_id = @data_id AND h.slot = @slot AND h.pid = @pid AND NOT h.removed AND rs.allow_multiple_ratings
 				ORDER BY h.id DESC
 				LIMIT 1
 			),
@@ -53,11 +57,11 @@ func rateObjectSlotInTransaction(database common_globals.Database, manager *comm
 				UPDATE datastore.rating_slots rs
 				SET
 					total_value = CASE
-						WHEN rs.round_negatives THEN GREATEST(rs.total_value - COALESCE((SELECT value FROM previous), 0) + $4, 0)
-						ELSE rs.total_value - COALESCE((SELECT value FROM previous), 0) + $4
+						WHEN rs.round_negatives THEN GREATEST(rs.total_value - COALESCE((SELECT value FROM previous), 0) + @value, 0)
+						ELSE rs.total_value - COALESCE((SELECT value FROM previous), 0) + @value
 					END,
 					rating_count = rs.rating_count + CASE WHEN EXISTS (SELECT 1 FROM previous) THEN 0 ELSE 1 END
-				WHERE rs.data_id = $1 AND rs.slot = $2
+				WHERE rs.data_id = @data_id AND rs.slot = @slot
 				RETURNING rs.data_id, rs.slot
 			),
 			history AS (
@@ -67,7 +71,7 @@ func rateObjectSlotInTransaction(database common_globals.Database, manager *comm
 					pid,
 					value
 				)
-				SELECT data_id, slot, $3, $4 FROM rated_slot
+				SELECT data_id, slot, @pid, @value FROM rated_slot
 			)
 		INSERT INTO datastore.rating_logs (
 			data_id,
@@ -75,11 +79,16 @@ func rateObjectSlotInTransaction(database common_globals.Database, manager *comm
 			pid,
 			value
 		)
-		SELECT data_id, slot, $3, $4 FROM rated_slot
+		SELECT data_id, slot, @pid, @value FROM rated_slot
 		ON CONFLICT (data_id, slot, pid) DO UPDATE SET
 			value = EXCLUDED.value,
 			updated_at = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
-	`, dataID, slot, pid, value)
+	`, pgx.StrictNamedArgs{
+		"data_id": dataID,
+		"slot":    slot,
+		"pid":     pid,
+		"value":   value,
+	})
 
 	if err != nil {
 		// * 23514 is check_violation

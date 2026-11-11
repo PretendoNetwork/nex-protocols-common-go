@@ -7,6 +7,7 @@ import (
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
+	"github.com/jackc/pgx/v5"
 )
 
 func SendNotification(database common_globals.Database, manager *common_globals.DataStoreManager, dataID uint64, recipientID, senderPID types.PID) *nex.Error {
@@ -17,9 +18,9 @@ func SendNotification(database common_globals.Database, manager *common_globals.
 		recipient_id,
 		sender_pid
 	) VALUES (
-		$1,
-		$2,
-		$3
+		@data_id,
+		@recipient_id,
+		@sender_pid
 	)
 	ON CONFLICT (recipient_id, data_id) DO UPDATE SET
 		id = nextval('datastore.notification_id_seq'),
@@ -27,7 +28,12 @@ func SendNotification(database common_globals.Database, manager *common_globals.
 		sender_pid = EXCLUDED.sender_pid,
 		creation_date = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC'),
 		read_date = NULL
-	RETURNING id`, dataID, recipientID, senderPID).Scan(&notificationID)
+	RETURNING id`,
+		pgx.StrictNamedArgs{
+			"data_id":      dataID,
+			"recipient_id": recipientID,
+			"sender_pid":   senderPID,
+		}).Scan(&notificationID)
 
 	if err != nil {
 		// TODO - Send more specific errors?

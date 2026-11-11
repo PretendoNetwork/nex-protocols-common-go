@@ -8,6 +8,7 @@ import (
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
 )
 
 func GetSearchResultsByDataIDsWithResultOption(database common_globals.Database, dataIDs types.List[types.UInt64], resultOption datastore_constants.ResultFlag) (types.List[datastore_types.DataStoreMetaInfo], *nex.Error) {
@@ -40,13 +41,17 @@ func GetSearchResultsByDataIDsWithResultOption(database common_globals.Database,
 			raw_flags,
 			last_reference_date,
 			expiration_date,
-			CASE WHEN $2 THEN tags END,
-			CASE WHEN $3 THEN meta_binary END
-		FROM unnest($1::numeric[]) WITH ORDINALITY AS ids(data_id, position)
+			CASE WHEN @populate_tags THEN tags END,
+			CASE WHEN @populate_meta_binary THEN meta_binary END
+		FROM unnest(@data_ids::numeric[]) WITH ORDINALITY AS ids(data_id, position)
 		JOIN datastore.objects o ON o.data_id = ids.data_id
 		JOIN datastore.object_versions v ON v.data_id = o.data_id AND v.version = (SELECT MAX(version) FROM datastore.object_versions WHERE data_id = o.data_id AND completed = true)
 		ORDER BY ids.position
-	`, dataIDs, populateTags, populateMetaBinary)
+	`, pgx.StrictNamedArgs{
+		"data_ids":             dataIDs,
+		"populate_tags":        populateTags,
+		"populate_meta_binary": populateMetaBinary,
+	})
 	if err != nil {
 		// TODO - Send more specific errors?
 		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())

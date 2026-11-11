@@ -13,6 +13,7 @@ import (
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+	"github.com/jackc/pgx/v5"
 )
 
 func UpdateObjectMetadata(database common_globals.Database, manager *common_globals.DataStoreManager, currentData datastore_types.DataStoreMetaInfo, newData datastore_types.DataStoreChangeMetaParam) *nex.Error {
@@ -162,48 +163,48 @@ func UpdateObjectMetadata(database common_globals.Database, manager *common_glob
 
 	_, err := database.Exec(context.Background(), `
 		UPDATE datastore.objects SET
-			true_update_date = $2,
-			name = CASE WHEN $3 THEN $4 ELSE name END,
-			access_permission = CASE WHEN $5 THEN $6 ELSE access_permission END,
-			access_permission_recipients = CASE WHEN $5 THEN $7 ELSE access_permission_recipients END,
-			update_permission = CASE WHEN $8 THEN $9 ELSE update_permission END,
-			update_permission_recipients = CASE WHEN $8 THEN $10 ELSE update_permission_recipients END,
-			expiration_days = CASE WHEN $11 THEN $12 ELSE expiration_days END,
-			meta_binary = CASE WHEN $13 THEN $14 ELSE meta_binary END,
-			tags = CASE WHEN $15 THEN ARRAY(SELECT tag FROM unnest($16::text[]) AS tag ORDER BY tag COLLATE "C") ELSE tags END,
-			update_date = CASE WHEN $17 THEN $2 ELSE update_date END,
-			data_type = CASE WHEN $18 THEN $19 ELSE data_type END,
-			reference_count = CASE WHEN $20 THEN $21 ELSE reference_count END,
-			status = CASE WHEN $22 THEN $23 ELSE status END,
-			expiration_date = CASE WHEN $24 THEN $25 ELSE expiration_date END
-		WHERE data_id = $1
-	`,
-		currentData.DataID,
-		now,
-		modifyName,
-		newData.Name,
-		modifyAccessPermission,
-		newData.Permission.Permission,
-		newData.Permission.RecipientIDs,
-		modifyUpdatePermission,
-		newData.DelPermission.Permission,
-		newData.DelPermission.RecipientIDs,
-		modifyPeriod,
-		newData.Period,
-		modifyMetaBinary,
-		newData.MetaBinary,
-		modifyTags,
-		newData.Tags,
-		modifyUpdatedTime,
-		modifyDataType,
-		newData.DataType,
-		modifyReferredCount,
-		newData.ReferredCnt,
-		modifyStatus,
-		newData.Status,
-		modifyExpirationDate,
-		expirationDate,
-	)
+			true_update_date = @now,
+			name = CASE WHEN @modify_name THEN @name ELSE name END,
+			access_permission = CASE WHEN @modify_access_permission THEN @access_permission ELSE access_permission END,
+			access_permission_recipients = CASE WHEN @modify_access_permission THEN @access_permission_recipients ELSE access_permission_recipients END,
+			update_permission = CASE WHEN @modify_update_permission THEN @update_permission ELSE update_permission END,
+			update_permission_recipients = CASE WHEN @modify_update_permission THEN @update_permission_recipients ELSE update_permission_recipients END,
+			expiration_days = CASE WHEN @modify_period THEN @expiration_days ELSE expiration_days END,
+			meta_binary = CASE WHEN @modify_meta_binary THEN @meta_binary ELSE meta_binary END,
+			tags = CASE WHEN @modify_tags THEN ARRAY(SELECT tag FROM unnest(@tags::text[]) AS tag ORDER BY tag COLLATE "C") ELSE tags END,
+			update_date = CASE WHEN @modify_updated_time THEN @now ELSE update_date END,
+			data_type = CASE WHEN @modify_data_type THEN @data_type ELSE data_type END,
+			reference_count = CASE WHEN @modify_referred_count THEN @reference_count ELSE reference_count END,
+			status = CASE WHEN @modify_status THEN @status ELSE status END,
+			expiration_date = CASE WHEN @modify_expiration_date THEN @expiration_date ELSE expiration_date END
+		WHERE data_id = @data_id
+	`, pgx.StrictNamedArgs{
+		"data_id":                      currentData.DataID,
+		"now":                          now,
+		"modify_name":                  modifyName,
+		"name":                         newData.Name,
+		"modify_access_permission":     modifyAccessPermission,
+		"access_permission":            newData.Permission.Permission,
+		"access_permission_recipients": newData.Permission.RecipientIDs,
+		"modify_update_permission":     modifyUpdatePermission,
+		"update_permission":            newData.DelPermission.Permission,
+		"update_permission_recipients": newData.DelPermission.RecipientIDs,
+		"modify_period":                modifyPeriod,
+		"expiration_days":              newData.Period,
+		"modify_meta_binary":           modifyMetaBinary,
+		"meta_binary":                  newData.MetaBinary,
+		"modify_tags":                  modifyTags,
+		"tags":                         newData.Tags,
+		"modify_updated_time":          modifyUpdatedTime,
+		"modify_data_type":             modifyDataType,
+		"data_type":                    newData.DataType,
+		"modify_referred_count":        modifyReferredCount,
+		"reference_count":              newData.ReferredCnt,
+		"modify_status":                modifyStatus,
+		"status":                       newData.Status,
+		"modify_expiration_date":       modifyExpirationDate,
+		"expiration_date":              expirationDate,
+	})
 	if err != nil {
 		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
