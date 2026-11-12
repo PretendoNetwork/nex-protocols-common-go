@@ -4,12 +4,11 @@ go 1.26.0
 
 require (
 	github.com/PretendoNetwork/grpc/go v0.0.0-20260901213955-10909a868ea7
-	github.com/PretendoNetwork/nex-go/v2 v2.3.5
+	github.com/PretendoNetwork/nex-go/v2 v2.3.6
 	github.com/PretendoNetwork/nex-protocols-go/v2 v2.3.8
 	github.com/PretendoNetwork/plogger-go v1.1.0
 	github.com/PretendoNetwork/pq-extended v1.0.0
 	github.com/jackc/pgx/v5 v5.12.0
-	github.com/lib/pq v1.12.3
 	github.com/minio/minio-go/v7 v7.4.1
 	google.golang.org/grpc v1.85.0
 )
@@ -28,6 +27,7 @@ require (
 	github.com/klauspost/compress v1.20.3 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/klauspost/crc32 v1.3.0 // indirect
+	github.com/lib/pq v1.12.3 // indirect
 	github.com/lxzan/gws v1.10.2 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect

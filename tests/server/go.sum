@@ -1,7 +1,7 @@
 github.com/PretendoNetwork/grpc/go v0.0.0-20260901213955-10909a868ea7 h1:YzEoeKxzY/7z5XlMkz+EPv2L+QdO8FUxTWKzWooC1hc=
 github.com/PretendoNetwork/grpc/go v0.0.0-20260901213955-10909a868ea7/go.mod h1:L6We4KkcQeiQVPrF7iu8Zax0B1Bm0v4nssR1JOAiRFQ=
-github.com/PretendoNetwork/nex-go/v2 v2.3.5 h1:gtD8CRq2vnMi3YSQb+Nh7MsYeO1IRPIyrxVuUBm220I=
-github.com/PretendoNetwork/nex-go/v2 v2.3.5/go.mod h1:tkKnTlvAZqAcplb3xnzvSPv7hv/FXtPPj7nEbTNFIIc=
+github.com/PretendoNetwork/nex-go/v2 v2.3.6 h1:C1/Xz+4OjcdrCYAuP1Q2IcfwD0H/ieYgwynE90s3J6M=
+github.com/PretendoNetwork/nex-go/v2 v2.3.6/go.mod h1:DV1mfSi6bbuTgMGDSiVU2kJX4ABdVw0QcGElpb0V6e4=
 github.com/PretendoNetwork/nex-protocols-go/v2 v2.3.8 h1:FDAZYDRxxYtqO1Y5IaOQEMWtQHumNU6d5zAGgOT5U8k=
 github.com/PretendoNetwork/nex-protocols-go/v2 v2.3.8/go.mod h1:4+quxpxWcm1bV5LMAEjOKknuFii/CSqxLg3hAewJ0DI=
 github.com/PretendoNetwork/plogger-go v1.1.0 h1:x2XgyeeM8zDFGy+NcIZd3SYC2fNrVWpBBbkqTejOfiM=

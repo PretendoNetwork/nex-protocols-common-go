@@ -6,7 +6,7 @@ go 1.26.0
 replace github.com/PretendoNetwork/nex-protocols-common-go/v2 => ../../
 
 require (
-	github.com/PretendoNetwork/nex-go/v2 v2.3.5
+	github.com/PretendoNetwork/nex-go/v2 v2.3.6
 	github.com/PretendoNetwork/nex-protocols-common-go/v2 v2.6.1
 	// TODO - Use a tagged release once the ComparisonFlag size fix is released
 	github.com/PretendoNetwork/nex-protocols-go/v2 v2.3.8
