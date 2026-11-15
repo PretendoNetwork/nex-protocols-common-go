@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/PretendoNetwork/nex-go/v2"
+	"github.com/PretendoNetwork/nex-go/v2/types"
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore "github.com/PretendoNetwork/nex-protocols-go/v2/datastore"
@@ -20,35 +21,30 @@ func (commonProtocol *CommonProtocol) completePostObject(err error, packet nex.P
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
-	creationDate, errCode := database.ObjectCreationDate(manager.Database, param.DataID)
+	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, types.List[types.UInt64]{param.DataID})
 	if errCode != nil {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, errCode.Message)
+	}
+
+	objectInfo, ok := objectInfos[param.DataID]
+	if !ok {
 		// * Unlike CompletePostObjects, this method uses DataStore::Unknown
 		// * for objects which do not exist, rather than DataStore::NotFound
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, errCode.Message)
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
 	}
 
 	// * If 3 hours pass and the upload was not completed, object
 	// * is removed. Simulating this removal by just bailing
-	if time.Now().UTC().Sub(creationDate) >= 3*time.Hour {
+	if time.Now().UTC().Sub(objectInfo.CreatedTime.Standard()) >= 3*time.Hour {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
 	}
 
-	objectOwner, errCode := database.ObjectOwner(manager.Database, param.DataID)
-	if errCode != nil {
-		return nil, errCode
-	}
-
-	if objectOwner != connection.PID() {
+	if objectInfo.OwnerID != connection.PID() {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
 	}
 
-	objectUploaded, errCode := database.ObjectUploaded(manager.Database, param.DataID)
-	if errCode != nil {
-		return nil, errCode
-	}
-
 	// * Cannot successfully complete an object more than once
-	if objectUploaded && bool(param.IsSuccess) {
+	if objectInfo.Uploaded && bool(param.IsSuccess) {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
 	}
 
@@ -57,7 +53,7 @@ func (commonProtocol *CommonProtocol) completePostObject(err error, packet nex.P
 	// *       to add later if it becomes a problem
 
 	if param.IsSuccess {
-		if errCode := database.MarkObjectUploaded(manager.Database, param.DataID); errCode != nil {
+		if errCode := database.MarkObjectsUploaded(manager.Database, types.List[types.UInt64]{param.DataID}); errCode != nil {
 			return nil, errCode
 		}
 
