@@ -1,7 +1,7 @@
 package main
 
 import (
-	"slices"
+	"maps"
 	"strconv"
 
 	"github.com/PretendoNetwork/nex-go/v2"
@@ -18,7 +18,7 @@ var authenticationServerAccount = nex.NewAccount(types.NewPID(1), "Quazal Authen
 var secureServerAccount = nex.NewAccount(types.NewPID(2), "Quazal Rendez-Vous", "securepassword", false)
 
 // * Bypass the friends server, fuck it we ball
-var friends = map[uint32][]uint32{
+var friends = map[uint64][]uint64{
 	1000: {1001},
 	1001: {1000},
 }
@@ -63,18 +63,6 @@ func accountDetailsByUsername(username string) (*nex.Account, *nex.Error) {
 	return account, nil
 }
 
-func getUserFriendPIDs(pid uint32) []uint32 {
-	return slices.Clone(friends[pid])
-}
-
 func getUserFriendPIDsMulti(pids []uint64) map[uint64][]uint64 {
-	friendPIDs := make(map[uint64][]uint64, len(pids))
-
-	for _, pid := range pids {
-		for _, friendPID := range friends[uint32(pid)] {
-			friendPIDs[pid] = append(friendPIDs[pid], uint64(friendPID))
-		}
-	}
-
-	return friendPIDs
+	return maps.Clone(friends)
 }

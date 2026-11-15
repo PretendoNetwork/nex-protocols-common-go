@@ -19,10 +19,11 @@ func SearchObjectsByDataStoreSearchParam(database common_globals.Database, manag
 		return pSearchResult, errCode
 	}
 
-	friendPIDs := make([]uint32, 0)
-	if manager.GetUserFriendPIDs != nil {
-		// TODO - This assumes a legacy client. Will not work on the Switch
-		friendPIDs = append(friendPIDs, manager.GetUserFriendPIDs(uint32(callerPID))...)
+	friendPIDs := make([]uint64, 0)
+	if manager.GetUserFriendPIDsMulti != nil {
+		// * Have to append here because gRPC will decode an empty list as nil
+		// * and pgx handles a nil slice vs a non-nil empty slice differently
+		friendPIDs = append(friendPIDs, manager.GetUserFriendPIDsMulti([]uint64{uint64(callerPID)})[uint64(callerPID)]...)
 	}
 
 	dataTypes := make([]types.UInt16, 0, len(param.DataTypes)+1)

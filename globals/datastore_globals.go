@@ -155,7 +155,6 @@ type DataStoreManager struct {
 	Database               Database
 	Endpoint               *nex.PRUDPEndPoint
 	S3                     *S3
-	GetUserFriendPIDs      func(pid uint32) []uint32
 	GetUserFriendPIDsMulti func(pids []uint64) map[uint64][]uint64
 	NotifyTimestamp        uint64
 	SearchCacheLifetime    time.Duration
@@ -231,14 +230,13 @@ func (dsm *DataStoreManager) verifyObjectPermission(ownerPID, requesterPID types
 	}
 
 	if permission.Permission == datastore_constants.PermissionFriend {
-		if dsm.GetUserFriendPIDs == nil {
+		if dsm.GetUserFriendPIDsMulti == nil {
 			return nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
 		}
 
-		// TODO - This assumes a legacy client. Will not work on the Switch
-		friendsList := dsm.GetUserFriendPIDs(uint32(ownerPID))
+		friendsList := dsm.GetUserFriendPIDsMulti([]uint64{uint64(ownerPID)})[uint64(ownerPID)]
 
-		if !slices.Contains(friendsList, uint32(requesterPID)) {
+		if !slices.Contains(friendsList, uint64(requesterPID)) {
 			err = nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
 		}
 	}
@@ -256,14 +254,13 @@ func (dsm *DataStoreManager) verifyObjectPermission(ownerPID, requesterPID types
 	}
 
 	if permission.Permission == datastore_constants.PermissionSpecifiedFriend {
-		if dsm.GetUserFriendPIDs == nil {
+		if dsm.GetUserFriendPIDsMulti == nil {
 			return nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
 		}
 
-		// TODO - This assumes a legacy client. Will not work on the Switch
-		friendsList := dsm.GetUserFriendPIDs(uint32(ownerPID))
+		friendsList := dsm.GetUserFriendPIDsMulti([]uint64{uint64(ownerPID)})[uint64(ownerPID)]
 
-		if !slices.Contains(friendsList, uint32(requesterPID)) {
+		if !slices.Contains(friendsList, uint64(requesterPID)) {
 			err = nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
 		}
 

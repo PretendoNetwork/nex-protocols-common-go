@@ -95,7 +95,6 @@ func setupDataStoreCommonProtocol(endpoint *nex.PRUDPEndPoint) {
 	commonDataStoreProtocol := common_datastore.NewCommonProtocol(dataStoreProtocol)
 
 	datastoreManager := common_globals.NewDataStoreManager(endpoint, database)
-	datastoreManager.GetUserFriendPIDs = getUserFriendPIDs
 	datastoreManager.GetUserFriendPIDsMulti = getUserFriendPIDsMulti
 	datastoreManager.SetS3Config(s3Bucket, s3KeyBase, stubS3Manager{})
 	datastoreManager.AllowUnsafeObjectStatusUpdates = true
