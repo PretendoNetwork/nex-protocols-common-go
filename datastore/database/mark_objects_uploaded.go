@@ -11,6 +11,8 @@ import (
 )
 
 func MarkObjectsUploaded(database common_globals.Database, dataIDs types.List[types.UInt64]) *nex.Error {
+	dataIDs = slices.Clone(dataIDs)
+
 	slices.Sort(dataIDs)
 
 	dataIDs = slices.Compact(dataIDs)
