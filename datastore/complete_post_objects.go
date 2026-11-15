@@ -44,7 +44,7 @@ func (commonProtocol *CommonProtocol) completePostObjects(err error, packet nex.
 
 	// * Simulates marking an object as uploaded to check for
 	// * marking a duplicate ID
-	seenIDs := make([]types.UInt64, len(dataIDs))
+	seenIDs := make([]types.UInt64, 0, len(dataIDs))
 
 	for _, dataID := range dataIDs {
 		objectInfo, ok := objectInfos[dataID]
