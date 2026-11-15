@@ -60,7 +60,7 @@ func (commonProtocol *CommonProtocol) completePostObjectV1(err error, packet nex
 			return nil, errCode
 		}
 
-		if errCode := database.SendPostNotifications(manager.Database, manager, dataID, connection.PID()); errCode != nil {
+		if errCode := database.SendPostNotifications(manager.Database, manager, objectInfos, connection.PID()); errCode != nil {
 			return nil, errCode
 		}
 	}

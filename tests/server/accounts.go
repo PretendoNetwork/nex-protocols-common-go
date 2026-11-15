@@ -66,3 +66,15 @@ func accountDetailsByUsername(username string) (*nex.Account, *nex.Error) {
 func getUserFriendPIDs(pid uint32) []uint32 {
 	return slices.Clone(friends[pid])
 }
+
+func getUserFriendPIDsMulti(pids []uint64) map[uint64][]uint64 {
+	friendPIDs := make(map[uint64][]uint64, len(pids))
+
+	for _, pid := range pids {
+		for _, friendPID := range friends[uint32(pid)] {
+			friendPIDs[pid] = append(friendPIDs[pid], uint64(friendPID))
+		}
+	}
+
+	return friendPIDs
+}

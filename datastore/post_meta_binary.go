@@ -84,7 +84,12 @@ func (commonProtocol *CommonProtocol) postMetaBinary(err error, packet nex.Packe
 	// * If DataFlagNeedCompletion is not set then the object is immediately "completed", so send
 	// * its notifications now. Otherwise they get sent when the object is completed
 	if !param.Flag.HasFlag(datastore_constants.DataFlagNeedCompletion) {
-		if errCode := database.SendPostNotifications(manager.Database, manager, types.UInt64(dataID), connection.PID()); errCode != nil {
+		objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, types.List[types.UInt64]{types.UInt64(dataID)})
+		if errCode != nil {
+			return nil, errCode
+		}
+
+		if errCode := database.SendPostNotifications(manager.Database, manager, objectInfos, connection.PID()); errCode != nil {
 			return nil, errCode
 		}
 	}

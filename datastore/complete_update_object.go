@@ -43,8 +43,13 @@ func (commonProtocol *CommonProtocol) completeUpdateObject(err error, packet nex
 			return nil, errCode
 		}
 
+		objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, types.List[types.UInt64]{param.DataID})
+		if errCode != nil {
+			return nil, errCode
+		}
+
 		// * Always notify the recipients even if it's not the latest version
-		if errCode := database.SendUpdateNotifications(manager.Database, manager, param.DataID, connection.PID()); errCode != nil {
+		if errCode := database.SendUpdateNotifications(manager.Database, manager, objectInfos, connection.PID()); errCode != nil {
 			return nil, errCode
 		}
 	}

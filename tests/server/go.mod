@@ -15,7 +15,7 @@ require (
 )
 
 require (
-	github.com/PretendoNetwork/grpc/go v0.0.0-20260901213955-10909a868ea7 // indirect
+	github.com/PretendoNetwork/grpc/go v0.0.0-20261111211536-4817f610644e // indirect
 	github.com/PretendoNetwork/plogger-go v1.1.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect

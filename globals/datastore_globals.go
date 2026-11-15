@@ -12,6 +12,7 @@ import (
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
+	database_types "github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database/types"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
 	"github.com/jackc/pgx/v5"
@@ -151,12 +152,13 @@ type Database interface {
 
 // DataStoreManager manages a DataStore instance
 type DataStoreManager struct {
-	Database            Database
-	Endpoint            *nex.PRUDPEndPoint
-	S3                  *S3
-	GetUserFriendPIDs   func(pid uint32) []uint32
-	NotifyTimestamp     uint64
-	SearchCacheLifetime time.Duration
+	Database               Database
+	Endpoint               *nex.PRUDPEndPoint
+	S3                     *S3
+	GetUserFriendPIDs      func(pid uint32) []uint32
+	GetUserFriendPIDsMulti func(pids []uint64) map[uint64][]uint64
+	NotifyTimestamp        uint64
+	SearchCacheLifetime    time.Duration
 
 	// * Some games may need to customize this behavior.
 	// * Set as fields so they can be modified by the caller
@@ -166,7 +168,7 @@ type DataStoreManager struct {
 	VerifyObjectPermission        func(ownerPID, requesterPID types.PID, permission datastore_types.DataStorePermission, objectPassword, requesterPassword types.UInt64) *nex.Error
 	ValidateExtraData             func(extraData types.List[types.String]) *nex.Error
 	CalculateRatingExpirationTime func(settings datastore_types.DataStoreRatingInitParam) time.Time
-	GetNotificationRecipients     func(ownerPID types.PID, permission datastore_types.DataStorePermission) (types.List[types.PID], *nex.Error)
+	GetNotificationRecipients     func(objectInfos map[types.UInt64]database_types.DataStoreObjectAllInfoLatest) (map[types.UInt64]types.List[types.PID], *nex.Error)
 
 	// * Feature flags for servers which change the default behavior
 
@@ -497,38 +499,60 @@ func (dsm *DataStoreManager) calculateRatingExpirationTime(settings datastore_ty
 	return types.NewPermanentDateTime().Standard()
 }
 
-// getNotificationRecipients is the default implementation that returns
-// the access recipients of an object to which notifications should be sent
-func (dsm *DataStoreManager) getNotificationRecipients(ownerPID types.PID, permission datastore_types.DataStorePermission) (types.List[types.PID], *nex.Error) {
-	var recipientIDs types.List[types.PID]
+// getNotificationRecipients is the default implementation that returns the
+// access recipients of multiple objects to which notifications should be sent.
+// The map is keyed using the objects DataID
+func (dsm *DataStoreManager) getNotificationRecipients(objectInfos map[types.UInt64]database_types.DataStoreObjectAllInfoLatest) (map[types.UInt64]types.List[types.PID], *nex.Error) {
+	recipientIDs := make(map[types.UInt64]types.List[types.PID], len(objectInfos))
 
-	// TODO - What should happen in other permission types?
-	if permission.Permission == datastore_constants.PermissionFriend {
-		if dsm.GetUserFriendPIDs == nil {
+	var objectOwnerPIDs []uint64
+	var friendPIDs map[uint64][]uint64
+
+	for _, objectInfo := range objectInfos {
+		accessPermission := objectInfo.Permission.Permission
+		ownerPID := uint64(objectInfo.OwnerID)
+
+		// * Only track the owner PIDs if we need to actually request their friend lists
+		if slices.Contains(objectOwnerPIDs, ownerPID) || (accessPermission != datastore_constants.PermissionFriend && accessPermission != datastore_constants.PermissionSpecifiedFriend) {
+			continue
+		}
+
+		objectOwnerPIDs = append(objectOwnerPIDs, ownerPID)
+	}
+
+	if len(objectOwnerPIDs) != 0 {
+		if dsm.GetUserFriendPIDsMulti == nil {
 			return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
 		}
 
-		// TODO - This assumes a legacy client. Will not work on the Switch
-		friendsList := dsm.GetUserFriendPIDs(uint32(ownerPID))
+		friendPIDs = dsm.GetUserFriendPIDsMulti(objectOwnerPIDs)
+	}
 
-		recipientIDs = make(types.List[types.PID], len(friendsList))
-		for i, friendPID := range friendsList {
-			recipientIDs[i] = types.PID(friendPID)
-		}
-	} else if permission.Permission == datastore_constants.PermissionSpecified {
-		recipientIDs = permission.RecipientIDs
-	} else if permission.Permission == datastore_constants.PermissionSpecifiedFriend {
-		if dsm.GetUserFriendPIDs == nil {
-			return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
-		}
+	for dataID, objectInfo := range objectInfos {
+		accessPermission := objectInfo.Permission
+		ownerFriendPIDs := friendPIDs[uint64(objectInfo.OwnerID)]
 
-		// TODO - This assumes a legacy client. Will not work on the Switch
-		friendsList := dsm.GetUserFriendPIDs(uint32(ownerPID))
-
-		for _, friendPID := range friendsList {
-			if permission.RecipientIDs.Contains(types.PID(friendPID)) {
-				recipientIDs = append(recipientIDs, types.PID(friendPID))
+		// TODO - What should happen in other permission types?
+		switch accessPermission.Permission {
+		case datastore_constants.PermissionFriend:
+			objectRecipientIDs := make(types.List[types.PID], len(ownerFriendPIDs))
+			for i, friendPID := range ownerFriendPIDs {
+				objectRecipientIDs[i] = types.PID(friendPID)
 			}
+
+			recipientIDs[dataID] = objectRecipientIDs
+		case datastore_constants.PermissionSpecified:
+			recipientIDs[dataID] = accessPermission.RecipientIDs
+		case datastore_constants.PermissionSpecifiedFriend:
+			var objectRecipientIDs types.List[types.PID]
+
+			for _, friendPID := range ownerFriendPIDs {
+				if accessPermission.RecipientIDs.Contains(types.PID(friendPID)) {
+					objectRecipientIDs = append(objectRecipientIDs, types.PID(friendPID))
+				}
+			}
+
+			recipientIDs[dataID] = objectRecipientIDs
 		}
 	}
 

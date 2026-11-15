@@ -3,7 +3,7 @@ module github.com/PretendoNetwork/nex-protocols-common-go/v2
 go 1.26.0
 
 require (
-	github.com/PretendoNetwork/grpc/go v0.0.0-20260901213955-10909a868ea7
+	github.com/PretendoNetwork/grpc/go v0.0.0-20261111211536-4817f610644e
 	github.com/PretendoNetwork/nex-go/v2 v2.3.6
 	github.com/PretendoNetwork/nex-protocols-go/v2 v2.3.8
 	github.com/PretendoNetwork/plogger-go v1.1.0

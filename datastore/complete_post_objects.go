@@ -77,11 +77,8 @@ func (commonProtocol *CommonProtocol) completePostObjects(err error, packet nex.
 		return nil, errCode
 	}
 
-	// TODO - SendPostNotifications still issues multiple queries. Need to fix that
-	for _, dataID := range dataIDs {
-		if errCode := database.SendPostNotifications(transaction, manager, dataID, connection.PID()); errCode != nil {
-			return nil, errCode
-		}
+	if errCode := database.SendPostNotifications(transaction, manager, objectInfos, connection.PID()); errCode != nil {
+		return nil, errCode
 	}
 
 	if err := transaction.Commit(context.Background()); err != nil {
