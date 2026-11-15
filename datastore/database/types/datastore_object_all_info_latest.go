@@ -1,0 +1,51 @@
+package types
+
+import (
+	"github.com/PretendoNetwork/nex-go/v2/types"
+	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
+	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
+)
+
+// DataStoreObjectAllInfoLatest stores all the data about the most recent
+// version of an object, as used by NEX
+type DataStoreObjectAllInfoLatest struct {
+	// * datastore.objects fields
+	DataID           types.UInt64
+	OwnerID          types.PID
+	Name             types.String
+	DataType         types.UInt16
+	MetaBinary       types.QBuffer
+	MetaBinaryIsNull bool
+	Permission       datastore_types.DataStorePermission
+	DelPermission    datastore_types.DataStorePermission
+	Flag             datastore_constants.DataFlag
+	Period           types.UInt16
+	ReferDataID      types.UInt32
+	Tags             types.List[types.String]
+	LockID           types.UInt32
+	Status           datastore_constants.DataStatus
+	AccessPassword   types.UInt64
+	UpdatePassword   types.UInt64
+	ReferredCnt      types.UInt32
+	CreatedTime      types.DateTime
+	UpdatedTime      types.DateTime
+	TrueUpdatedTime  types.DateTime
+	ReferredTime     types.DateTime
+	ExpireTime       types.DateTime
+
+	// * datastore.persistence_slots fields.
+	// * InvalidPersistenceSlotID if not in a slot
+	PersistenceSlotID types.UInt16
+
+	// * datastore.object_versions fields
+	Version            types.UInt32
+	Size               types.UInt32
+	ExtraData          types.List[types.String]
+	Preparer           types.PID
+	Uploaded           bool
+	VersionCreatedTime types.DateTime
+
+	// * datastore.rating_slots fields
+	Ratings        types.List[datastore_types.DataStoreRatingInfoWithSlot]
+	RatingSettings types.List[datastore_types.DataStoreRatingInitParamWithSlot]
+}

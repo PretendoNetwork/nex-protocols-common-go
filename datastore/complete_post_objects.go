@@ -2,6 +2,7 @@ package datastore
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/PretendoNetwork/nex-go/v2"
@@ -36,45 +37,48 @@ func (commonProtocol *CommonProtocol) completePostObjects(err error, packet nex.
 	// * Does nothing once the transaction has been committed successfully
 	defer transaction.Rollback(context.Background())
 
-	// TODO - This runs up to BATCH_PROCESSING_CAPACITY*4 (400) queries. Create some native batch versions of these functions?
+	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(transaction, dataIDs)
+	if errCode != nil {
+		return nil, errCode
+	}
+
+	// * Simulates marking an object as uploaded to check for
+	// * marking a duplicate ID
+	seenIDs := make([]types.UInt64, len(dataIDs))
+
 	for _, dataID := range dataIDs {
-		creationDate, errCode := database.ObjectCreationDate(transaction, dataID)
-		if errCode != nil {
-			return nil, errCode
+		objectInfo, ok := objectInfos[dataID]
+		if !ok {
+			return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
 		}
 
 		// * If 3 hours pass and the upload was not completed, object
 		// * is removed. Simulating this removal by just bailing
-		if time.Now().UTC().Sub(creationDate) >= 3*time.Hour {
+		if time.Now().UTC().Sub(objectInfo.CreatedTime.Standard()) >= 3*time.Hour {
 			return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
 		}
 
-		objectOwner, errCode := database.ObjectOwner(transaction, dataID)
-		if errCode != nil {
-			return nil, errCode
-		}
-
-		if objectOwner != connection.PID() {
+		if objectInfo.OwnerID != connection.PID() {
 			return nil, nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
 		}
 
-		objectUploaded, errCode := database.ObjectUploaded(transaction, dataID)
-		if errCode != nil {
-			return nil, errCode
-		}
-
-		if objectUploaded {
+		if objectInfo.Uploaded || slices.Contains(seenIDs, dataID) {
 			return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "change_error")
 		}
 
-		// * Note: The official servers do not seem to validate this against S3.
-		// *       Because of this, we do not either. But it might be something
-		// *       to add later if it becomes a problem
+		seenIDs = append(seenIDs, dataID)
+	}
 
-		if errCode := database.MarkObjectUploaded(transaction, dataID); errCode != nil {
-			return nil, errCode
-		}
+	// * Note: The official servers do not seem to validate this against S3.
+	// *       Because of this, we do not either. But it might be something
+	// *       to add later if it becomes a problem
 
+	if errCode := database.MarkObjectsUploaded(transaction, dataIDs); errCode != nil {
+		return nil, errCode
+	}
+
+	// TODO - SendPostNotifications still issues multiple queries. Need to fix that
+	for _, dataID := range dataIDs {
 		if errCode := database.SendPostNotifications(transaction, manager, dataID, connection.PID()); errCode != nil {
 			return nil, errCode
 		}
