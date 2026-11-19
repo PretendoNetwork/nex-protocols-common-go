@@ -45,7 +45,12 @@ func (commonProtocol *CommonProtocol) getRatings(err error, packet nex.PacketInt
 			continue
 		}
 
-		errCode = manager.VerifyObjectAccessPermission(connection.PID(), metaInfo, objectAccessPassword, accessPassword)
+		var ownerFriendPIDs []uint64
+		if manager.GetUserFriendPIDsMulti != nil && metaInfo.OwnerID != connection.PID() && (metaInfo.Permission.Permission == datastore_constants.PermissionFriend || metaInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend) {
+			ownerFriendPIDs = manager.GetUserFriendPIDsMulti([]uint64{uint64(metaInfo.OwnerID)})[uint64(metaInfo.OwnerID)]
+		}
+
+		errCode = manager.VerifyObjectAccessPermission(connection.PID(), metaInfo, objectAccessPassword, accessPassword, ownerFriendPIDs)
 		if errCode != nil {
 			pRatings = append(pRatings, invalidRatingInfoWithSlot)
 			pResults = append(pResults, types.NewQResult(errCode.ResultCode))

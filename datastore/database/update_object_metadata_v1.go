@@ -2,11 +2,7 @@ package database
 
 import (
 	"context"
-	"slices"
-	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
@@ -16,15 +12,13 @@ import (
 )
 
 func UpdateObjectMetadataV1(database common_globals.Database, currentData datastore_types.DataStoreMetaInfo, newData datastore_types.DataStoreChangeMetaParamV1) *nex.Error {
+	if errCode := ValidateChangeMetaParamV1(currentData, newData); errCode != nil {
+		return errCode
+	}
+
 	// * Do nothing if nothing to update
 	if newData.ModifiesFlag == datastore_constants.ModificationFlagNone {
 		return nil
-	}
-
-	// * Normally V1 just ignores flags for fields it doesn't support, but for
-	// * some reason the real servers explictly rejects this one
-	if newData.ModifiesFlag.HasFlag(datastore_constants.ModificationFlagDataType) {
-		return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update an object using MODIFICATION_FLAG_DATA_TYPE with V1")
 	}
 
 	modifyName := newData.ModifiesFlag.HasFlag(datastore_constants.ModificationFlagName)
@@ -34,83 +28,6 @@ func UpdateObjectMetadataV1(database common_globals.Database, currentData datast
 	modifyMetaBinary := newData.ModifiesFlag.HasFlag(datastore_constants.ModificationFlagMetaBinary)
 	modifyTags := newData.ModifiesFlag.HasFlag(datastore_constants.ModificationFlagTags)
 	modifyUpdatedTime := newData.ModifiesFlag.HasFlag(datastore_constants.ModificationFlagUpdatedTime)
-
-	if modifyName {
-		if utf8.RuneCountInString(string(newData.Name)) > datastore_constants.MaxNameLength {
-			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with a name which is too long")
-		}
-	}
-
-	if modifyAccessPermission {
-		if newData.Permission.Permission > datastore_constants.PermissionSpecifiedFriend {
-			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with invalid access permission")
-		}
-
-		// TODO - Pokemon Bank does not validate this, was this added in a later NEX version? Keeping this around just in case, makes no sense to have this constant and not use it?
-		/*
-			if len(newData.Permission.RecipientIDs) > datastore_constants.DatastorePermissionRecipientIDsMax {
-				return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with too many access recipient IDs")
-			}
-		*/
-
-		if newData.Permission.Permission != datastore_constants.PermissionSpecified && newData.Permission.Permission != datastore_constants.PermissionSpecifiedFriend && len(newData.Permission.RecipientIDs) != 0 {
-			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with access recipient IDs on a permission which does not use them")
-		}
-	}
-
-	if modifyUpdatePermission {
-		if newData.DelPermission.Permission > datastore_constants.PermissionSpecifiedFriend {
-			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with invalid update permission")
-		}
-
-		// TODO - Pokemon Bank does not validate this, was this added in a later NEX version? Keeping this around just in case, makes no sense to have this constant and not use it?
-		/*
-			if len(newData.DelPermission.RecipientIDs) > datastore_constants.DatastorePermissionRecipientIDsMax {
-				return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with too many update recipient IDs")
-			}
-		*/
-
-		if newData.DelPermission.Permission != datastore_constants.PermissionSpecified && newData.DelPermission.Permission != datastore_constants.PermissionSpecifiedFriend && len(newData.DelPermission.RecipientIDs) != 0 {
-			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with update recipient IDs on a permission which does not use them")
-		}
-	}
-
-	if modifyPeriod {
-		// * Does not seem to be a constant in DataStore, so just inline it for now?
-		// * A period of 0 is valid and just immediately expires the object
-		if newData.Period > 365 {
-			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with invalid expiration days")
-		}
-	}
-
-	if modifyMetaBinary {
-		if len(newData.MetaBinary) > datastore_constants.MaxMetaBinSize {
-			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with a MetaBinary which is too long")
-		}
-	}
-
-	if modifyTags {
-		if len(newData.Tags) > int(datastore_constants.NumTagSlot) {
-			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with too many tags")
-		}
-
-		seenTags := make([]string, 0)
-		for _, tag := range newData.Tags {
-			if utf8.RuneCountInString(string(tag)) > datastore_constants.MaxTagLength {
-				return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with a tag which is too long")
-			}
-
-			if strings.ContainsFunc(string(tag), unicode.IsControl) {
-				return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with a tag containing control characters")
-			}
-
-			if slices.Contains(seenTags, string(tag)) {
-				return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with duplicate tags")
-			}
-
-			seenTags = append(seenTags, string(tag))
-		}
-	}
 
 	// * This happens regardless of if DATA_FLAG_PERIOD_FROM_LAST_REFERRED
 	// * is set or not. DATA_FLAG_PERIOD_FROM_LAST_REFERRED seems to only

@@ -36,7 +36,12 @@ func (commonProtocol *CommonProtocol) getMetas(err error, packet nex.PacketInter
 
 		// * NOTE: IF THE PASSWORD IS SET, THIS WILL NOT WORK FOR MULTIPLE OBJECTS!
 		// * THIS SHOULD REALLY ONLY BE CALLED WITHOUT A PASSWORD SET
-		errCode = manager.VerifyObjectAccessPermission(connection.PID(), metaInfo, accessPassword, param.AccessPassword)
+		var ownerFriendPIDs []uint64
+		if manager.GetUserFriendPIDsMulti != nil && metaInfo.OwnerID != connection.PID() && (metaInfo.Permission.Permission == datastore_constants.PermissionFriend || metaInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend) {
+			ownerFriendPIDs = manager.GetUserFriendPIDsMulti([]uint64{uint64(metaInfo.OwnerID)})[uint64(metaInfo.OwnerID)]
+		}
+
+		errCode = manager.VerifyObjectAccessPermission(connection.PID(), metaInfo, accessPassword, param.AccessPassword, ownerFriendPIDs)
 		if errCode != nil {
 			return invalidMetaInfo, types.NewQResult(errCode.ResultCode)
 		}

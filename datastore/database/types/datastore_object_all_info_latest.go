@@ -49,3 +49,30 @@ type DataStoreObjectAllInfoLatest struct {
 	Ratings        types.List[datastore_types.DataStoreRatingInfoWithSlot]
 	RatingSettings types.List[datastore_types.DataStoreRatingInitParamWithSlot]
 }
+
+// MetaInfo returns a DataStoreMetaInfo for the given object data
+func (objectInfo DataStoreObjectAllInfoLatest) MetaInfo() datastore_types.DataStoreMetaInfo {
+	metaInfo := datastore_types.NewDataStoreMetaInfo()
+
+	metaInfo.DataID = objectInfo.DataID
+	metaInfo.OwnerID = objectInfo.OwnerID
+	metaInfo.Size = objectInfo.Size
+	metaInfo.Name = objectInfo.Name
+	metaInfo.DataType = objectInfo.DataType
+	metaInfo.MetaBinary = objectInfo.MetaBinary
+	metaInfo.Permission = objectInfo.Permission
+	metaInfo.DelPermission = objectInfo.DelPermission
+	metaInfo.CreatedTime = objectInfo.CreatedTime
+	metaInfo.UpdatedTime = objectInfo.UpdatedTime
+	metaInfo.Period = objectInfo.Period
+	metaInfo.Status = objectInfo.Status
+	metaInfo.ReferredCnt = objectInfo.ReferredCnt
+	metaInfo.ReferDataID = objectInfo.ReferDataID
+	metaInfo.Flag = objectInfo.Flag
+	metaInfo.ReferredTime = objectInfo.ReferredTime
+	metaInfo.ExpireTime = objectInfo.ExpireTime
+	metaInfo.Tags = objectInfo.Tags
+	metaInfo.Ratings = objectInfo.Ratings
+
+	return metaInfo
+}

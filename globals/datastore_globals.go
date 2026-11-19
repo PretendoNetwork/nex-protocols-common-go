@@ -162,9 +162,9 @@ type DataStoreManager struct {
 	// * Some games may need to customize this behavior.
 	// * Set as fields so they can be modified by the caller
 
-	VerifyObjectAccessPermission  func(requesterPID types.PID, metaInfo datastore_types.DataStoreMetaInfo, objectAccessPassword, requesterAccessPassword types.UInt64) *nex.Error
-	VerifyObjectUpdatePermission  func(requesterPID types.PID, metaInfo datastore_types.DataStoreMetaInfo, objectUpdatePassword, requesterUpdatePassword types.UInt64) *nex.Error
-	VerifyObjectPermission        func(ownerPID, requesterPID types.PID, permission datastore_types.DataStorePermission, objectPassword, requesterPassword types.UInt64) *nex.Error
+	VerifyObjectAccessPermission  func(requesterPID types.PID, metaInfo datastore_types.DataStoreMetaInfo, objectAccessPassword, requesterAccessPassword types.UInt64, ownerFriendPIDs []uint64) *nex.Error
+	VerifyObjectUpdatePermission  func(requesterPID types.PID, metaInfo datastore_types.DataStoreMetaInfo, objectUpdatePassword, requesterUpdatePassword types.UInt64, ownerFriendPIDs []uint64) *nex.Error
+	VerifyObjectPermission        func(ownerPID, requesterPID types.PID, permission datastore_types.DataStorePermission, objectPassword, requesterPassword types.UInt64, ownerFriendPIDs []uint64) *nex.Error
 	ValidateExtraData             func(extraData types.List[types.String]) *nex.Error
 	CalculateRatingExpirationTime func(settings datastore_types.DataStoreRatingInitParam) time.Time
 	GetNotificationRecipients     func(objectInfos map[types.UInt64]database_types.DataStoreObjectAllInfoLatest) (map[types.UInt64]types.List[types.PID], *nex.Error)
@@ -196,17 +196,17 @@ func (dsm *DataStoreManager) SetS3Config(bucket, keyBase string, manager S3Manag
 }
 
 // verifyObjectAccessPermission is the default implementation that verifies that a request can access a given object
-func (dsm *DataStoreManager) verifyObjectAccessPermission(requesterPID types.PID, metaInfo datastore_types.DataStoreMetaInfo, objectAccessPassword, requesterAccessPassword types.UInt64) *nex.Error {
-	return dsm.VerifyObjectPermission(metaInfo.OwnerID, requesterPID, metaInfo.Permission, objectAccessPassword, requesterAccessPassword)
+func (dsm *DataStoreManager) verifyObjectAccessPermission(requesterPID types.PID, metaInfo datastore_types.DataStoreMetaInfo, objectAccessPassword, requesterAccessPassword types.UInt64, ownerFriendPIDs []uint64) *nex.Error {
+	return dsm.VerifyObjectPermission(metaInfo.OwnerID, requesterPID, metaInfo.Permission, objectAccessPassword, requesterAccessPassword, ownerFriendPIDs)
 }
 
 // verifyObjectUpdatePermission is the default implementation that verifies that a request can update a given object
-func (dsm *DataStoreManager) verifyObjectUpdatePermission(requesterPID types.PID, metaInfo datastore_types.DataStoreMetaInfo, objectUpdatePassword, requesterUpdatePassword types.UInt64) *nex.Error {
-	return dsm.VerifyObjectPermission(metaInfo.OwnerID, requesterPID, metaInfo.DelPermission, objectUpdatePassword, requesterUpdatePassword)
+func (dsm *DataStoreManager) verifyObjectUpdatePermission(requesterPID types.PID, metaInfo datastore_types.DataStoreMetaInfo, objectUpdatePassword, requesterUpdatePassword types.UInt64, ownerFriendPIDs []uint64) *nex.Error {
+	return dsm.VerifyObjectPermission(metaInfo.OwnerID, requesterPID, metaInfo.DelPermission, objectUpdatePassword, requesterUpdatePassword, ownerFriendPIDs)
 }
 
 // verifyObjectPermission is the default implementation that verifies that a given set of permissions is allowed
-func (dsm *DataStoreManager) verifyObjectPermission(ownerPID, requesterPID types.PID, permission datastore_types.DataStorePermission, objectPassword, requesterPassword types.UInt64) *nex.Error {
+func (dsm *DataStoreManager) verifyObjectPermission(ownerPID, requesterPID types.PID, permission datastore_types.DataStorePermission, objectPassword, requesterPassword types.UInt64, ownerFriendPIDs []uint64) *nex.Error {
 	if permission.Permission > datastore_constants.PermissionSpecifiedFriend {
 		return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
 	}
@@ -230,13 +230,7 @@ func (dsm *DataStoreManager) verifyObjectPermission(ownerPID, requesterPID types
 	}
 
 	if permission.Permission == datastore_constants.PermissionFriend {
-		if dsm.GetUserFriendPIDsMulti == nil {
-			return nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
-		}
-
-		friendsList := dsm.GetUserFriendPIDsMulti([]uint64{uint64(ownerPID)})[uint64(ownerPID)]
-
-		if !slices.Contains(friendsList, uint64(requesterPID)) {
+		if !slices.Contains(ownerFriendPIDs, uint64(requesterPID)) {
 			err = nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
 		}
 	}
@@ -254,13 +248,7 @@ func (dsm *DataStoreManager) verifyObjectPermission(ownerPID, requesterPID types
 	}
 
 	if permission.Permission == datastore_constants.PermissionSpecifiedFriend {
-		if dsm.GetUserFriendPIDsMulti == nil {
-			return nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
-		}
-
-		friendsList := dsm.GetUserFriendPIDsMulti([]uint64{uint64(ownerPID)})[uint64(ownerPID)]
-
-		if !slices.Contains(friendsList, uint64(requesterPID)) {
+		if !slices.Contains(ownerFriendPIDs, uint64(requesterPID)) {
 			err = nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
 		}
 

@@ -1612,6 +1612,40 @@ async def test_a_param_can_name_its_object_by_persistence_target(unique_data_typ
 	assert helpers.result_names(await change_metas(nex.FRIEND_A, [], entries, False)) == [None]
 	assert (await helpers.get_meta(nex.FRIEND_A, data_id=data_id)).name == "after"
 
+@pytest.mark.skipif(nex.SERVER_NEX_VERSION < 30500, reason="persistence_target was added in revision 1 of DataStoreChangeMetaParam, which is assumed to have been added in NEX 3.5")
+@pytest.mark.parametrize("post", helpers.PERSISTENCE_POST_METHODS)
+async def test_params_can_mix_data_ids_and_persistence_targets(unique_data_type, post):
+	"""
+	Input list can mix params that target via slot and explicit data ID
+	"""
+
+	first = await post(nex.FRIEND_A, data_type=unique_data_type)
+	persisted = await post(nex.FRIEND_A, data_type=unique_data_type, persistence_init_param=helpers.persistence_init_param(persistence_id=helpers.PERSISTENCE_SLOT))
+	third = await post(nex.FRIEND_A, data_type=unique_data_type)
+
+	entries = [
+		{
+			"data_id": first,
+			"modifies_flag": constants.ModificationFlag.MODIFICATION_FLAG_NAME,
+			"name": "first"
+		},
+		{
+			"modifies_flag": constants.ModificationFlag.MODIFICATION_FLAG_NAME,
+			"name": "second",
+			"persistence_target": helpers.persistence_target(owner_id=nex.FRIEND_A, persistence_id=helpers.PERSISTENCE_SLOT)
+		},
+		{
+			"data_id": third,
+			"modifies_flag": constants.ModificationFlag.MODIFICATION_FLAG_NAME,
+			"name": "third"
+		}
+	]
+
+	assert helpers.result_names(await change_metas(nex.FRIEND_A, [], entries, False)) == [None, None, None]
+	assert (await helpers.get_meta(nex.FRIEND_A, data_id=first)).name == "first"
+	assert (await helpers.get_meta(nex.FRIEND_A, data_id=persisted)).name == "second"
+	assert (await helpers.get_meta(nex.FRIEND_A, data_id=third)).name == "third"
+
 # * transactional, set to true
 # *
 # * A transactional request is all or nothing. It throws the first error

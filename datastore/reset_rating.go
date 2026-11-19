@@ -33,7 +33,12 @@ func (commonProtocol *CommonProtocol) resetRating(err error, packet nex.PacketIn
 		return nil, errCode
 	}
 
-	errCode = manager.VerifyObjectUpdatePermission(connection.PID(), metaInfo, objectUpdatePassword, updatePassword)
+	var ownerFriendPIDs []uint64
+	if manager.GetUserFriendPIDsMulti != nil && metaInfo.OwnerID != connection.PID() && (metaInfo.DelPermission.Permission == datastore_constants.PermissionFriend || metaInfo.DelPermission.Permission == datastore_constants.PermissionSpecifiedFriend) {
+		ownerFriendPIDs = manager.GetUserFriendPIDsMulti([]uint64{uint64(metaInfo.OwnerID)})[uint64(metaInfo.OwnerID)]
+	}
+
+	errCode = manager.VerifyObjectUpdatePermission(connection.PID(), metaInfo, objectUpdatePassword, updatePassword, ownerFriendPIDs)
 	if errCode != nil {
 		return nil, errCode
 	}

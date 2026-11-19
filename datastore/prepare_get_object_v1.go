@@ -41,7 +41,12 @@ func (commonProtocol *CommonProtocol) prepareGetObjectV1(err error, packet nex.P
 	}
 
 	// * V1 has no access password
-	errCode = manager.VerifyObjectAccessPermission(connection.PID(), metaInfo, accessPassword, 0)
+	var ownerFriendPIDs []uint64
+	if manager.GetUserFriendPIDsMulti != nil && metaInfo.OwnerID != connection.PID() && (metaInfo.Permission.Permission == datastore_constants.PermissionFriend || metaInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend) {
+		ownerFriendPIDs = manager.GetUserFriendPIDsMulti([]uint64{uint64(metaInfo.OwnerID)})[uint64(metaInfo.OwnerID)]
+	}
+
+	errCode = manager.VerifyObjectAccessPermission(connection.PID(), metaInfo, accessPassword, 0, ownerFriendPIDs)
 	if errCode != nil {
 		return nil, errCode
 	}
