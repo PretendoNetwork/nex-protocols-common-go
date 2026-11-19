@@ -100,26 +100,7 @@ func (commonProtocol *CommonProtocol) getMetas(err error, packet nex.PacketInter
 			continue
 		}
 
-		metaInfo := objectInfo.MetaInfo()
-
-		if !param.ResultOption.HasFlag(datastore_constants.ResultFlagTags) {
-			metaInfo.Tags = types.NewList[types.String]()
-		}
-
-		if !param.ResultOption.HasFlag(datastore_constants.ResultFlagRatings) {
-			metaInfo.Ratings = types.NewList[datastore_types.DataStoreRatingInfoWithSlot]()
-		}
-
-		if !param.ResultOption.HasFlag(datastore_constants.ResultFlagMetaBinary) {
-			metaInfo.MetaBinary = types.NewQBuffer(nil)
-		}
-
-		if !param.ResultOption.HasFlag(datastore_constants.ResultFlagPermittedIDs) {
-			metaInfo.Permission.RecipientIDs = types.NewList[types.PID]()
-			metaInfo.DelPermission.RecipientIDs = types.NewList[types.PID]()
-		}
-
-		pMetaInfo = append(pMetaInfo, metaInfo)
+		pMetaInfo = append(pMetaInfo, objectInfo.MetaInfoWithResultOption(param.ResultOption))
 		pResults = append(pResults, types.NewQResultSuccess(nex.ResultCodes.DataStore.Unknown))
 	}
 

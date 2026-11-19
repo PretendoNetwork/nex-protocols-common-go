@@ -76,3 +76,28 @@ func (objectInfo DataStoreObjectAllInfoLatest) MetaInfo() datastore_types.DataSt
 
 	return metaInfo
 }
+
+// MetaInfoWithResultOption returns a DataStoreMetaInfo for the given object data,
+// omitting fields the client did not ask for
+func (objectInfo DataStoreObjectAllInfoLatest) MetaInfoWithResultOption(resultOption datastore_constants.ResultFlag) datastore_types.DataStoreMetaInfo {
+	metaInfo := objectInfo.MetaInfo()
+
+	if !resultOption.HasFlag(datastore_constants.ResultFlagTags) {
+		metaInfo.Tags = types.NewList[types.String]()
+	}
+
+	if !resultOption.HasFlag(datastore_constants.ResultFlagRatings) {
+		metaInfo.Ratings = types.NewList[datastore_types.DataStoreRatingInfoWithSlot]()
+	}
+
+	if !resultOption.HasFlag(datastore_constants.ResultFlagMetaBinary) {
+		metaInfo.MetaBinary = types.NewQBuffer(nil)
+	}
+
+	if !resultOption.HasFlag(datastore_constants.ResultFlagPermittedIDs) {
+		metaInfo.Permission.RecipientIDs = types.NewList[types.PID]()
+		metaInfo.DelPermission.RecipientIDs = types.NewList[types.PID]()
+	}
+
+	return metaInfo
+}
