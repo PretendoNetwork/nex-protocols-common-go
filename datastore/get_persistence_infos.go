@@ -1,6 +1,9 @@
 package datastore
 
 import (
+	"slices"
+	"time"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
@@ -36,34 +39,71 @@ func (commonProtocol *CommonProtocol) getPersistenceInfos(err error, packet nex.
 		}
 	}
 
-	pPersistenceInfo := types.NewList[datastore_types.DataStorePersistenceInfo]()
-	pResults := types.NewList[types.QResult]()
-
+	// * Why Nintendo didn't just use this directly, we may never know
+	persistenceTargets := types.NewList[datastore_types.DataStorePersistenceTarget]()
 	for _, persistenceSlotID := range persistenceSlotIDs {
-		// * Failures still return the owner/slot requested
-		persistenceInfo := datastore_types.NewDataStorePersistenceInfo()
-		persistenceInfo.OwnerID = ownerID
-		persistenceInfo.PersistenceSlotID = persistenceSlotID
-
-		// * Why Nintendo didn't just use this directly, we may never know
 		persistenceTarget := datastore_types.NewDataStorePersistenceTarget()
 		persistenceTarget.OwnerID = ownerID
 		persistenceTarget.PersistenceSlotID = persistenceSlotID
 
-		metaInfo, accessPassword, errCode := database.GetAccessObjectInfoByPersistenceTarget(manager.Database, persistenceTarget)
-		if errCode != nil {
+		persistenceTargets = append(persistenceTargets, persistenceTarget)
+	}
+
+	persistedObjectDataIDs, errCode := database.GetObjectDataIDsByPersistenceTargets(manager.Database, persistenceTargets)
+	if errCode != nil {
+		return nil, errCode
+	}
+
+	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, persistedObjectDataIDs)
+	if errCode != nil {
+		return nil, errCode
+	}
+
+	ownerPIDs := make([]uint64, 0, len(objectInfos))
+	for _, objectInfo := range objectInfos {
+		if objectInfo.Permission.Permission == datastore_constants.PermissionFriend || objectInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend {
+			if !slices.Contains(ownerPIDs, uint64(objectInfo.OwnerID)) {
+				ownerPIDs = append(ownerPIDs, uint64(objectInfo.OwnerID))
+			}
+		}
+	}
+
+	ownerFriendPIDs := make(map[uint64][]uint64)
+	if len(ownerPIDs) != 0 && manager.GetUserFriendPIDsMulti != nil {
+		ownerFriendPIDs = manager.GetUserFriendPIDsMulti(ownerPIDs)
+	}
+
+	now := time.Now().UTC()
+	pPersistenceInfo := types.NewList[datastore_types.DataStorePersistenceInfo]()
+	pResults := types.NewList[types.QResult]()
+
+	for i, dataID := range persistedObjectDataIDs {
+		// * Failures still return the owner/slot requested
+		persistenceInfo := datastore_types.NewDataStorePersistenceInfo()
+		persistenceInfo.OwnerID = ownerID
+		persistenceInfo.PersistenceSlotID = persistenceSlotIDs[i]
+
+		objectInfo, ok := objectInfos[dataID]
+		if !ok {
 			pPersistenceInfo = append(pPersistenceInfo, persistenceInfo)
-			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			continue
+		}
+
+		if !objectInfo.Uploaded || !objectInfo.ExpireTime.Standard().After(now) {
+			pPersistenceInfo = append(pPersistenceInfo, persistenceInfo)
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			continue
+		}
+
+		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.Status != datastore_constants.DataStatusPending && objectInfo.Status != datastore_constants.DataStatusRejected {
+			pPersistenceInfo = append(pPersistenceInfo, persistenceInfo)
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
 			continue
 		}
 
 		// * Anyone with access permissions can view this, but they don't allow a password to be sent
-		var ownerFriendPIDs []uint64
-		if manager.GetUserFriendPIDsMulti != nil && metaInfo.OwnerID != connection.PID() && (metaInfo.Permission.Permission == datastore_constants.PermissionFriend || metaInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend) {
-			ownerFriendPIDs = manager.GetUserFriendPIDsMulti([]uint64{uint64(metaInfo.OwnerID)})[uint64(metaInfo.OwnerID)]
-		}
-
-		errCode = manager.VerifyObjectAccessPermission(connection.PID(), metaInfo, accessPassword, 0, ownerFriendPIDs)
+		errCode := manager.VerifyObjectAccessPermission(connection.PID(), objectInfo.MetaInfo(), objectInfo.AccessPassword, 0, ownerFriendPIDs[uint64(objectInfo.OwnerID)])
 		if errCode != nil {
 			pPersistenceInfo = append(pPersistenceInfo, persistenceInfo)
 			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
@@ -71,13 +111,13 @@ func (commonProtocol *CommonProtocol) getPersistenceInfos(err error, packet nex.
 		}
 
 		// * The owner of an object can always view their objects, but normal users cannot
-		if metaInfo.Status != datastore_constants.DataStatusNone && metaInfo.OwnerID != connection.PID() {
+		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.OwnerID != connection.PID() {
 			pPersistenceInfo = append(pPersistenceInfo, persistenceInfo)
 			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.UnderReviewing))
 			continue
 		}
 
-		persistenceInfo.DataID = metaInfo.DataID
+		persistenceInfo.DataID = objectInfo.DataID
 
 		pPersistenceInfo = append(pPersistenceInfo, persistenceInfo)
 		pResults = append(pResults, types.NewQResultSuccess(nex.ResultCodes.DataStore.Unknown))
