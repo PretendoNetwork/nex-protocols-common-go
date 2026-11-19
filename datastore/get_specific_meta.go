@@ -2,7 +2,6 @@ package datastore
 
 import (
 	"math"
-	"slices"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
@@ -23,33 +22,24 @@ func (commonProtocol *CommonProtocol) getSpecificMeta(err error, packet nex.Pack
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
+	objectInfos, errCode := database.GetSpecificObjectInfosByDataIDs(manager.Database, param.DataIDs)
+	if errCode != nil {
+		return nil, errCode
+	}
+
 	pMetaInfos := types.NewList[datastore_types.DataStoreSpecificMetaInfo]()
-	dataIDs := param.DataIDs.Copy().(types.List[types.UInt64])
-	slices.Sort(dataIDs)
 
-	dataIDs = slices.Compact(dataIDs)
-
-	for _, dataID := range dataIDs {
-		metaInfo, version, metaBinaryIsNull, errCode := database.GetSpecificObjectInfoByDataID(manager.Database, dataID)
-		if errCode != nil {
-			// * Unknown objects of any kind are just not sent back
-			if errCode.Equals(nex.ResultCodes.DataStore.NotFound) {
-				continue
-			}
-
-			return nil, errCode
-		}
-
-		size := metaInfo.Size
+	for _, objectInfo := range objectInfos {
+		size := objectInfo.Size
 
 		// * Objects that don't use the file server only exist in the database and use
 		// * the MetaBinary size instead. Or 0xFFFFFFFF if the MetaBinary was empty when
 		// * created, for some reason. Don't ask, this is what the real servers do
-		if metaInfo.Flag.HasFlag(datastore_constants.DataFlagNotUseFileServer) {
-			if metaBinaryIsNull {
+		if objectInfo.Flag.HasFlag(datastore_constants.DataFlagNotUseFileServer) {
+			if objectInfo.MetaBinaryIsNull {
 				size = math.MaxUint32
 			} else {
-				size = types.UInt32(len(metaInfo.MetaBinary))
+				size = types.UInt32(len(objectInfo.MetaBinary))
 			}
 		}
 
@@ -59,11 +49,11 @@ func (commonProtocol *CommonProtocol) getSpecificMeta(err error, packet nex.Pack
 		}
 
 		specificMetaInfo := datastore_types.NewDataStoreSpecificMetaInfo()
-		specificMetaInfo.DataID = metaInfo.DataID
-		specificMetaInfo.OwnerID = metaInfo.OwnerID
+		specificMetaInfo.DataID = objectInfo.DataID
+		specificMetaInfo.OwnerID = objectInfo.OwnerID
 		specificMetaInfo.Size = size
-		specificMetaInfo.DataType = metaInfo.DataType
-		specificMetaInfo.Version = types.UInt32(version)
+		specificMetaInfo.DataType = objectInfo.DataType
+		specificMetaInfo.Version = objectInfo.Version
 
 		pMetaInfos = append(pMetaInfos, specificMetaInfo)
 	}
