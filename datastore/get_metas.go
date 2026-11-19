@@ -1,6 +1,9 @@
 package datastore
 
 import (
+	"slices"
+	"time"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
@@ -24,57 +27,100 @@ func (commonProtocol *CommonProtocol) getMetas(err error, packet nex.PacketInter
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
+	// * If param.PersistenceTarget is used then it's shared for all objects
+	targetDataIDs := dataIDs
+	if param.PersistenceTarget.PersistenceSlotID != types.UInt16(datastore_constants.InvalidPersistenceSlotID) {
+		persistedObjectDataIDs, errCode := database.GetObjectDataIDsByPersistenceTargets(manager.Database, types.List[datastore_types.DataStorePersistenceTarget]{param.PersistenceTarget})
+		if errCode != nil {
+			return nil, errCode
+		}
+
+		targetDataIDs = types.NewList[types.UInt64]()
+		for range dataIDs {
+			targetDataIDs = append(targetDataIDs, persistedObjectDataIDs[0])
+		}
+	}
+
+	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, targetDataIDs)
+	if errCode != nil {
+		return nil, errCode
+	}
+
+	ownerPIDs := make([]uint64, 0, len(objectInfos))
+	for _, objectInfo := range objectInfos {
+		if objectInfo.Permission.Permission == datastore_constants.PermissionFriend || objectInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend {
+			if !slices.Contains(ownerPIDs, uint64(objectInfo.OwnerID)) {
+				ownerPIDs = append(ownerPIDs, uint64(objectInfo.OwnerID))
+			}
+		}
+	}
+
+	ownerFriendPIDs := make(map[uint64][]uint64)
+	if len(ownerPIDs) != 0 && manager.GetUserFriendPIDsMulti != nil {
+		ownerFriendPIDs = manager.GetUserFriendPIDsMulti(ownerPIDs)
+	}
+
+	now := time.Now().UTC()
 	pMetaInfo := types.NewList[datastore_types.DataStoreMetaInfo]()
 	pResults := types.NewList[types.QResult]()
-	invalidMetaInfo := datastore_types.NewDataStoreMetaInfo() // * Quick hack to get a zeroed struct
 
-	// TODO - I really hate this pattern, defining functions this way inside a function SUCKS. Change
-	getEntry := func(metaInfo datastore_types.DataStoreMetaInfo, accessPassword types.UInt64, errCode *nex.Error) (datastore_types.DataStoreMetaInfo, types.QResult) {
-		if errCode != nil {
-			return invalidMetaInfo, types.NewQResult(errCode.ResultCode)
+	for _, dataID := range targetDataIDs {
+		objectInfo, ok := objectInfos[dataID]
+		if !ok {
+			pMetaInfo = append(pMetaInfo, datastore_types.NewDataStoreMetaInfo())
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			continue
+		}
+
+		if !objectInfo.Uploaded || !objectInfo.ExpireTime.Standard().After(now) {
+			pMetaInfo = append(pMetaInfo, datastore_types.NewDataStoreMetaInfo())
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			continue
+		}
+
+		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.Status != datastore_constants.DataStatusPending && objectInfo.Status != datastore_constants.DataStatusRejected {
+			pMetaInfo = append(pMetaInfo, datastore_types.NewDataStoreMetaInfo())
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			continue
 		}
 
 		// * NOTE: IF THE PASSWORD IS SET, THIS WILL NOT WORK FOR MULTIPLE OBJECTS!
 		// * THIS SHOULD REALLY ONLY BE CALLED WITHOUT A PASSWORD SET
-		var ownerFriendPIDs []uint64
-		if manager.GetUserFriendPIDsMulti != nil && metaInfo.OwnerID != connection.PID() && (metaInfo.Permission.Permission == datastore_constants.PermissionFriend || metaInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend) {
-			ownerFriendPIDs = manager.GetUserFriendPIDsMulti([]uint64{uint64(metaInfo.OwnerID)})[uint64(metaInfo.OwnerID)]
-		}
-
-		errCode = manager.VerifyObjectAccessPermission(connection.PID(), metaInfo, accessPassword, param.AccessPassword, ownerFriendPIDs)
+		errCode := manager.VerifyObjectAccessPermission(connection.PID(), objectInfo.MetaInfo(), objectInfo.AccessPassword, param.AccessPassword, ownerFriendPIDs[uint64(objectInfo.OwnerID)])
 		if errCode != nil {
-			return invalidMetaInfo, types.NewQResult(errCode.ResultCode)
-		}
-
-		metaInfo, errCode = database.GetObjectMetaInfoByDataIDWithResultOption(manager.Database, metaInfo.DataID, param.ResultOption)
-		if errCode != nil {
-			return invalidMetaInfo, types.NewQResult(errCode.ResultCode)
+			pMetaInfo = append(pMetaInfo, datastore_types.NewDataStoreMetaInfo())
+			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
+			continue
 		}
 
 		// * The owner of an object can always view their objects, but normal users cannot
-		if metaInfo.Status != datastore_constants.DataStatusNone && metaInfo.OwnerID != connection.PID() {
-			return invalidMetaInfo, types.NewQResultError(nex.ResultCodes.DataStore.UnderReviewing)
+		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.OwnerID != connection.PID() {
+			pMetaInfo = append(pMetaInfo, datastore_types.NewDataStoreMetaInfo())
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.UnderReviewing))
+			continue
 		}
 
-		return metaInfo, types.NewQResultSuccess(nex.ResultCodes.DataStore.Unknown)
-	}
+		metaInfo := objectInfo.MetaInfo()
 
-	// * If param.PersistenceTarget is used then it's shared for all objects. This saves
-	// * up to 300 lookups by just doing it once in that case
-	if param.PersistenceTarget.PersistenceSlotID != types.UInt16(datastore_constants.InvalidPersistenceSlotID) {
-		metaInfo, result := getEntry(database.GetAccessObjectInfoByPersistenceTarget(manager.Database, param.PersistenceTarget))
-
-		for range dataIDs {
-			pMetaInfo = append(pMetaInfo, metaInfo)
-			pResults = append(pResults, result)
+		if !param.ResultOption.HasFlag(datastore_constants.ResultFlagTags) {
+			metaInfo.Tags = types.NewList[types.String]()
 		}
-	} else {
-		for _, dataID := range dataIDs {
-			metaInfo, result := getEntry(database.GetAccessObjectInfoByDataID(manager.Database, dataID))
 
-			pMetaInfo = append(pMetaInfo, metaInfo)
-			pResults = append(pResults, result)
+		if !param.ResultOption.HasFlag(datastore_constants.ResultFlagRatings) {
+			metaInfo.Ratings = types.NewList[datastore_types.DataStoreRatingInfoWithSlot]()
 		}
+
+		if !param.ResultOption.HasFlag(datastore_constants.ResultFlagMetaBinary) {
+			metaInfo.MetaBinary = types.NewQBuffer(nil)
+		}
+
+		if !param.ResultOption.HasFlag(datastore_constants.ResultFlagPermittedIDs) {
+			metaInfo.Permission.RecipientIDs = types.NewList[types.PID]()
+			metaInfo.DelPermission.RecipientIDs = types.NewList[types.PID]()
+		}
+
+		pMetaInfo = append(pMetaInfo, metaInfo)
+		pResults = append(pResults, types.NewQResultSuccess(nex.ResultCodes.DataStore.Unknown))
 	}
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
