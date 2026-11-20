@@ -31,6 +31,11 @@ func (commonProtocol *CommonProtocol) deleteObjects(err error, packet nex.Packet
 
 	pResults := types.NewList[types.QResult]()
 
+	dataIDs := types.NewList[types.UInt64]()
+	for _, param := range params {
+		dataIDs = append(dataIDs, param.DataID)
+	}
+
 	var db common_globals.Database = manager.Database
 	var transaction pgx.Tx
 
@@ -47,15 +52,10 @@ func (commonProtocol *CommonProtocol) deleteObjects(err error, packet nex.Packet
 
 		db = transaction
 
-		errCode := database.LockObjectsByDataStoreDeleteParams(db, params)
+		errCode := database.LockObjectsByDataIDs(db, dataIDs)
 		if errCode != nil {
 			return nil, errCode
 		}
-	}
-
-	dataIDs := types.NewList[types.UInt64]()
-	for _, param := range params {
-		dataIDs = append(dataIDs, param.DataID)
 	}
 
 	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(db, dataIDs)
