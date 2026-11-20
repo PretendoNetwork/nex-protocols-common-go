@@ -2,6 +2,7 @@ package datastore
 
 import (
 	"slices"
+	"time"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
@@ -32,25 +33,51 @@ func (commonProtocol *CommonProtocol) getRatings(err error, packet nex.PacketInt
 		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
 	}
 
+	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, dataIDs)
+	if errCode != nil {
+		return nil, errCode
+	}
+
+	ownerPIDs := make([]uint64, 0, len(objectInfos))
+	for _, objectInfo := range objectInfos {
+		if objectInfo.Permission.Permission == datastore_constants.PermissionFriend || objectInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend {
+			if !slices.Contains(ownerPIDs, uint64(objectInfo.OwnerID)) {
+				ownerPIDs = append(ownerPIDs, uint64(objectInfo.OwnerID))
+			}
+		}
+	}
+
+	ownerFriendPIDs := make(map[uint64][]uint64)
+	if len(ownerPIDs) != 0 && manager.GetUserFriendPIDsMulti != nil {
+		ownerFriendPIDs = manager.GetUserFriendPIDsMulti(ownerPIDs)
+	}
+
+	now := time.Now().UTC()
 	pRatings := types.NewList[types.List[datastore_types.DataStoreRatingInfoWithSlot]]()
 	pResults := types.NewList[types.QResult]()
 	invalidRatingInfoWithSlot := types.NewList[datastore_types.DataStoreRatingInfoWithSlot]() // * Quick hack to get a zeroed struct
 
-	// TODO - Optimize this, this can make dozens of database calls
 	for _, dataID := range dataIDs {
-		metaInfo, objectAccessPassword, errCode := database.GetAccessObjectInfoByDataID(manager.Database, dataID)
-		if errCode != nil {
+		objectInfo, ok := objectInfos[dataID]
+		if !ok {
 			pRatings = append(pRatings, invalidRatingInfoWithSlot)
-			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
 			continue
 		}
 
-		var ownerFriendPIDs []uint64
-		if manager.GetUserFriendPIDsMulti != nil && metaInfo.OwnerID != connection.PID() && (metaInfo.Permission.Permission == datastore_constants.PermissionFriend || metaInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend) {
-			ownerFriendPIDs = manager.GetUserFriendPIDsMulti([]uint64{uint64(metaInfo.OwnerID)})[uint64(metaInfo.OwnerID)]
+		if !objectInfo.Uploaded || !objectInfo.ExpireTime.Standard().After(now) {
+			pRatings = append(pRatings, invalidRatingInfoWithSlot)
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			continue
 		}
 
-		errCode = manager.VerifyObjectAccessPermission(connection.PID(), metaInfo, objectAccessPassword, accessPassword, ownerFriendPIDs)
+		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.Status != datastore_constants.DataStatusPending && objectInfo.Status != datastore_constants.DataStatusRejected {
+			pRatings = append(pRatings, invalidRatingInfoWithSlot)
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			continue
+		}
+
+		errCode := manager.VerifyObjectAccessPermission(connection.PID(), objectInfo.MetaInfo(), objectInfo.AccessPassword, accessPassword, ownerFriendPIDs[uint64(objectInfo.OwnerID)])
 		if errCode != nil {
 			pRatings = append(pRatings, invalidRatingInfoWithSlot)
 			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
@@ -58,20 +85,13 @@ func (commonProtocol *CommonProtocol) getRatings(err error, packet nex.PacketInt
 		}
 
 		// * The owner of an object can always view their objects, but normal users cannot
-		if metaInfo.Status != datastore_constants.DataStatusNone && metaInfo.OwnerID != connection.PID() {
+		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.OwnerID != connection.PID() {
 			pRatings = append(pRatings, invalidRatingInfoWithSlot)
 			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.UnderReviewing))
 			continue
 		}
 
-		ratings, errCode := database.GetObjectRatingsByDataID(manager.Database, dataID)
-		if errCode != nil {
-			pRatings = append(pRatings, invalidRatingInfoWithSlot)
-			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
-			continue
-		}
-
-		pRatings = append(pRatings, ratings)
+		pRatings = append(pRatings, objectInfo.Ratings)
 		pResults = append(pResults, types.NewQResultSuccess(nex.ResultCodes.DataStore.Unknown))
 	}
 
