@@ -2,6 +2,7 @@ package datastore
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	nex "github.com/PretendoNetwork/nex-go/v2"
@@ -32,35 +33,59 @@ func (commonProtocol *CommonProtocol) getObjectInfos(err error, packet nex.Packe
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
-	// TODO - Add rollback for when error occurs
+	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, dataIDs)
+	if errCode != nil {
+		return nil, errCode
+	}
 
+	ownerPIDs := make([]uint64, 0, len(objectInfos))
+	for _, objectInfo := range objectInfos {
+		if objectInfo.Permission.Permission == datastore_constants.PermissionFriend || objectInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend {
+			if !slices.Contains(ownerPIDs, uint64(objectInfo.OwnerID)) {
+				ownerPIDs = append(ownerPIDs, uint64(objectInfo.OwnerID))
+			}
+		}
+	}
+
+	ownerFriendPIDs := make(map[uint64][]uint64)
+	if len(ownerPIDs) != 0 && manager.GetUserFriendPIDsMulti != nil {
+		ownerFriendPIDs = manager.GetUserFriendPIDsMulti(ownerPIDs)
+	}
+
+	now := time.Now().UTC()
+	referredDataIDs := types.NewList[types.UInt64]()
 	pInfos := types.NewList[datastore_types.DataStoreReqGetInfo]()
 	pResults := types.NewList[types.QResult]()
 	invalidReqGetInfo := datastore_types.NewDataStoreReqGetInfo() // * Quick hack to get a zeroed struct
 
-	// * param.DataID and param.PersistenceTarget are ignored here
 	for _, dataID := range dataIDs {
-		metaInfo, accessPassword, errCode := database.GetAccessObjectInfoByDataID(manager.Database, dataID)
+		objectInfo, ok := objectInfos[dataID]
+		if !ok {
+			pInfos = append(pInfos, invalidReqGetInfo)
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			continue
+		}
+
+		if !objectInfo.Uploaded || !objectInfo.ExpireTime.Standard().After(now) {
+			pInfos = append(pInfos, invalidReqGetInfo)
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			continue
+		}
+
+		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.Status != datastore_constants.DataStatusPending && objectInfo.Status != datastore_constants.DataStatusRejected {
+			pInfos = append(pInfos, invalidReqGetInfo)
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			continue
+		}
+
+		errCode := manager.VerifyObjectAccessPermission(connection.PID(), objectInfo.MetaInfo(), objectInfo.AccessPassword, 0, ownerFriendPIDs[uint64(objectInfo.OwnerID)])
 		if errCode != nil {
 			pInfos = append(pInfos, invalidReqGetInfo)
 			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
 			continue
 		}
 
-		var ownerFriendPIDs []uint64
-		if manager.GetUserFriendPIDsMulti != nil && metaInfo.OwnerID != connection.PID() && (metaInfo.Permission.Permission == datastore_constants.PermissionFriend || metaInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend) {
-			ownerFriendPIDs = manager.GetUserFriendPIDsMulti([]uint64{uint64(metaInfo.OwnerID)})[uint64(metaInfo.OwnerID)]
-		}
-
-		errCode = manager.VerifyObjectAccessPermission(connection.PID(), metaInfo, accessPassword, 0, ownerFriendPIDs)
-		if errCode != nil {
-			pInfos = append(pInfos, invalidReqGetInfo)
-			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
-			continue
-		}
-
-		// * The owner of an object can always view their objects, but normal users cannot
-		if metaInfo.Status != datastore_constants.DataStatusNone && metaInfo.OwnerID != connection.PID() {
+		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.OwnerID != connection.PID() {
 			pInfos = append(pInfos, invalidReqGetInfo)
 			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.UnderReviewing))
 			continue
@@ -68,27 +93,13 @@ func (commonProtocol *CommonProtocol) getObjectInfos(err error, packet nex.Packe
 
 		// TODO - Check param.LockID. See InsertObjectByPreparePostParam for notes on read locks
 
-		if metaInfo.Flag.HasFlag(datastore_constants.DataFlagNotUseFileServer) {
+		if objectInfo.Flag.HasFlag(datastore_constants.DataFlagNotUseFileServer) {
 			pInfos = append(pInfos, invalidReqGetInfo)
 			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.OperationNotAllowed))
 			continue
 		}
 
-		errCode = database.UpdateObjectReferenceData(manager.Database, metaInfo.DataID)
-		if errCode != nil {
-			pInfos = append(pInfos, invalidReqGetInfo)
-			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
-			continue
-		}
-
-		version, errCode := database.GetObjectLatestVersionNumber(manager.Database, metaInfo.DataID)
-		if errCode != nil {
-			pInfos = append(pInfos, invalidReqGetInfo)
-			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
-			continue
-		}
-
-		key := fmt.Sprintf("objects/%020d_%010d.bin", metaInfo.DataID, version)
+		key := fmt.Sprintf("objects/%020d_%010d.bin", objectInfo.DataID, objectInfo.Version)
 		getData, err := manager.S3.PresignGet(key, time.Minute*15)
 		if err != nil {
 			pInfos = append(pInfos, invalidReqGetInfo)
@@ -100,9 +111,9 @@ func (commonProtocol *CommonProtocol) getObjectInfos(err error, packet nex.Packe
 
 		pReqGetInfo.URL = types.NewString(getData.URL.String())
 		pReqGetInfo.RequestHeaders = types.NewList[datastore_types.DataStoreKeyValue]()
-		pReqGetInfo.Size = metaInfo.Size
+		pReqGetInfo.Size = objectInfo.Size
 		pReqGetInfo.RootCACert = types.NewBuffer(getData.RootCACert)
-		pReqGetInfo.DataID = metaInfo.DataID
+		pReqGetInfo.DataID = objectInfo.DataID
 
 		for key, value := range getData.RequestHeaders {
 			header := datastore_types.NewDataStoreKeyValue()
@@ -114,6 +125,11 @@ func (commonProtocol *CommonProtocol) getObjectInfos(err error, packet nex.Packe
 
 		pInfos = append(pInfos, pReqGetInfo)
 		pResults = append(pResults, types.NewQResultSuccess(nex.ResultCodes.DataStore.Unknown))
+		referredDataIDs = append(referredDataIDs, objectInfo.DataID)
+	}
+
+	if errCode := database.UpdateObjectsReferenceDataByDataIDs(manager.Database, referredDataIDs); errCode != nil {
+		return nil, errCode
 	}
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
