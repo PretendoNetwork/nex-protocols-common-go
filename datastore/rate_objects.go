@@ -2,6 +2,9 @@ package datastore
 
 import (
 	"context"
+	"math"
+	"slices"
+	"time"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
@@ -10,7 +13,6 @@ import (
 	datastore "github.com/PretendoNetwork/nex-protocols-go/v2/datastore"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
-	"github.com/jackc/pgx/v5"
 )
 
 func (commonProtocol *CommonProtocol) rateObjects(err error, packet nex.PacketInterface, callID uint32, targets types.List[datastore_types.DataStoreRatingTarget], params types.List[datastore_types.DataStoreRateObjectParam], transactional types.Bool, fetchRatings types.Bool) (*nex.RMCMessage, *nex.Error) {
@@ -38,34 +40,62 @@ func (commonProtocol *CommonProtocol) rateObjects(err error, packet nex.PacketIn
 		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
 	}
 
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
+
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
+	// * Lock the slots until the end to prevent multiple ratings from the same user
+	// * in a short timeframe getting past the rating locks
+	errCode := database.LockRatingSlotsByDataStoreRatingTargets(transaction, targets)
+	if errCode != nil {
+		return nil, errCode
+	}
+
+	dataIDs := types.NewList[types.UInt64]()
+	for _, target := range targets {
+		dataIDs = append(dataIDs, target.DataID)
+	}
+
+	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(transaction, dataIDs)
+	if errCode != nil {
+		return nil, errCode
+	}
+
+	ratingLogs, errCode := database.GetUserRatingLogsByDataStoreRatingTargets(transaction, targets, connection.PID())
+	if errCode != nil {
+		return nil, errCode
+	}
+
+	ownerPIDs := make([]uint64, 0, len(objectInfos))
+	for _, objectInfo := range objectInfos {
+		if objectInfo.Permission.Permission == datastore_constants.PermissionFriend || objectInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend {
+			if !slices.Contains(ownerPIDs, uint64(objectInfo.OwnerID)) {
+				ownerPIDs = append(ownerPIDs, uint64(objectInfo.OwnerID))
+			}
+		}
+	}
+
+	ownerFriendPIDs := make(map[uint64][]uint64)
+	if len(ownerPIDs) != 0 && manager.GetUserFriendPIDsMulti != nil {
+		ownerFriendPIDs = manager.GetUserFriendPIDsMulti(ownerPIDs)
+	}
+
+	// * Simulate the ratings in memory first before committing to save
+	// * on queries
+	now := time.Now().UTC()
+	ratedTargets := types.NewList[datastore_types.DataStoreRatingTarget]()
+	ratedInfos := types.NewList[datastore_types.DataStoreRatingInfo]()
+	ratedLogs := types.NewList[datastore_types.DataStoreRatingLog]()
 	pRatings := types.NewList[datastore_types.DataStoreRatingInfo]()
 	pResults := types.NewList[types.QResult]()
 	invalidRatingInfo := datastore_types.NewDataStoreRatingInfo() // * Quick hack to get a zeroed struct
 
-	var db common_globals.Database = manager.Database
-	var transaction pgx.Tx
-
-	if transactional {
-		var err error
-		transaction, err = manager.BeginTransaction()
-		if err != nil {
-			// TODO - Send more specific errors?
-			return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
-		}
-
-		// * Does nothing once the transaction has been committed successfully
-		defer transaction.Rollback(context.Background())
-
-		db = transaction
-
-		errCode := database.LockRatingSlotsByDataStoreRatingTargets(db, targets)
-		if errCode != nil {
-			return nil, errCode
-		}
-	}
-
-	// TODO - Optimize this, this can make dozens of database calls for a single RMC request
-	for i := 0; i < len(targets); i++ {
+	for i, target := range targets {
 		// * Checking the previous target for errors was just a simpler refactor.
 		// * The final target error is checked after the loop because lazy
 		if bool(transactional) && i > 0 && pResults[i-1].IsError() {
@@ -79,8 +109,6 @@ func (commonProtocol *CommonProtocol) rateObjects(err error, packet nex.PacketIn
 			param = params[i]
 		}
 
-		target := targets[i]
-
 		if target.DataID == types.UInt64(datastore_constants.InvalidDataID) {
 			pRatings = append(pRatings, invalidRatingInfo)
 			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
@@ -93,19 +121,26 @@ func (commonProtocol *CommonProtocol) rateObjects(err error, packet nex.PacketIn
 			continue
 		}
 
-		metaInfo, accessPassword, errCode := database.GetAccessObjectInfoByDataID(db, target.DataID)
-		if errCode != nil {
+		objectInfo, ok := objectInfos[target.DataID]
+		if !ok {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
 			continue
 		}
 
-		var ownerFriendPIDs []uint64
-		if manager.GetUserFriendPIDsMulti != nil && metaInfo.OwnerID != connection.PID() && (metaInfo.Permission.Permission == datastore_constants.PermissionFriend || metaInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend) {
-			ownerFriendPIDs = manager.GetUserFriendPIDsMulti([]uint64{uint64(metaInfo.OwnerID)})[uint64(metaInfo.OwnerID)]
+		if !objectInfo.Uploaded || !objectInfo.ExpireTime.Standard().After(now) {
+			pRatings = append(pRatings, invalidRatingInfo)
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			continue
 		}
 
-		errCode = manager.VerifyObjectAccessPermission(connection.PID(), metaInfo, accessPassword, param.AccessPassword, ownerFriendPIDs)
+		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.Status != datastore_constants.DataStatusPending && objectInfo.Status != datastore_constants.DataStatusRejected {
+			pRatings = append(pRatings, invalidRatingInfo)
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			continue
+		}
+
+		errCode := manager.VerifyObjectAccessPermission(connection.PID(), objectInfo.MetaInfo(), objectInfo.AccessPassword, param.AccessPassword, ownerFriendPIDs[uint64(objectInfo.OwnerID)])
 		if errCode != nil {
 			pRatings = append(pRatings, invalidRatingInfo)
 			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
@@ -113,19 +148,24 @@ func (commonProtocol *CommonProtocol) rateObjects(err error, packet nex.PacketIn
 		}
 
 		// * The owner of an object can always view their objects, but normal users cannot
-		if metaInfo.Status != datastore_constants.DataStatusNone && metaInfo.OwnerID != connection.PID() {
+		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.OwnerID != connection.PID() {
 			pRatings = append(pRatings, invalidRatingInfo)
 			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.UnderReviewing))
 			continue
 		}
 
-		// TODO - Refactor out this hack. We store decoded flags in Postgres, stop manually parsing them again here
-		ratingSettings, errCode := database.GetObjectRatingSlotSettings(db, target.DataID, target.Slot)
-		if errCode != nil {
+		ratingIndex := slices.IndexFunc(objectInfo.RatingSettings, func(ratingSettings datastore_types.DataStoreRatingInitParamWithSlot) bool {
+			return types.UInt8(ratingSettings.Slot) == target.Slot
+		})
+
+		if ratingIndex == -1 {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.InvalidArgument))
 			continue
 		}
+
+		ratingSettings := objectInfo.RatingSettings[ratingIndex].Param
+		rating := objectInfo.Ratings[ratingIndex].Rating
 
 		// * The unknown flags 0x01, 0x02 and 0x20 make the slot impossible to rate.
 		// * 0x01 crashes on official servers, failing the whole request, while 0x02
@@ -142,6 +182,8 @@ func (commonProtocol *CommonProtocol) rateObjects(err error, packet nex.PacketIn
 			continue
 		}
 
+		modifiable := ratingSettings.Flag.HasFlag(datastore_constants.RatingFlagModifiable)
+		roundMinus := ratingSettings.Flag.HasFlag(datastore_constants.RatingFlagRoundMinus)
 		disableSelfRating := ratingSettings.Flag.HasFlag(datastore_constants.RatingFlagDisableSelfRating)
 
 		useMinimum := ratingSettings.InternalFlag.HasFlag(datastore_constants.RatingInternalFlagUseRangeMin)
@@ -161,53 +203,96 @@ func (commonProtocol *CommonProtocol) rateObjects(err error, packet nex.PacketIn
 			continue
 		}
 
-		if disableSelfRating && metaInfo.OwnerID == connection.PID() {
+		if disableSelfRating && objectInfo.OwnerID == connection.PID() {
 			pRatings = append(pRatings, invalidRatingInfo)
 			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.OperationNotAllowed))
 			continue
 		}
 
-		errCode = database.RateObjectSlot(db, manager, target.DataID, target.Slot, connection.PID(), value, ratingSettings)
-		if errCode != nil {
-			// * This means the rating was about to go above max int64, which kills the whole request
-			if errCode.Equals(nex.ResultCodes.PythonCore.Exception) {
-				return nil, errCode
-			}
-
+		ratingLog := ratingLogs[target.DataID][target.Slot]
+		if ratingSettings.LockType != datastore_constants.RatingLockNone && !ratingLog.LockExpirationTime.IsNever() && time.Now().UTC().Before(ratingLog.LockExpirationTime.Standard()) {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.OperationNotAllowed))
 			continue
 		}
 
-		if fetchRatings {
-			pRating, errCode := database.GetObjectRatingByDataIDAndSlot(db, target.DataID, target.Slot)
-			if errCode != nil {
-				pRatings = append(pRatings, invalidRatingInfo)
-				pResults = append(pResults, types.NewQResult(errCode.ResultCode))
-				continue
-			}
-
-			pRatings = append(pRatings, pRating)
+		replacesRating := modifiable && bool(ratingLog.IsRated)
+		change := int64(value)
+		if replacesRating {
+			// * This is what the real server does, and yes it leads to weird results with negative rating values
+			change -= int64(ratingLog.RatingValue)
 		}
 
+		// * Going past an SInt64 throws an exception official servers and fails the whole request
+		overflows := change > 0 && int64(rating.TotalValue) > math.MaxInt64-change
+		underflows := change < 0 && int64(rating.TotalValue) < math.MinInt64-change
+		if overflows || (underflows && !roundMinus) {
+			return nil, nex.NewError(nex.ResultCodes.PythonCore.Exception, "Rating value would overflow past max int64")
+		}
+
+		if underflows {
+			rating.TotalValue = 0
+		} else {
+			rating.TotalValue += types.Int64(change)
+		}
+
+		if roundMinus && rating.TotalValue < 0 {
+			rating.TotalValue = 0
+		}
+
+		if !replacesRating {
+			// TODO - This is a guess, need to verify if correct
+			if rating.Count == math.MaxUint32 {
+				return nil, nex.NewError(nex.ResultCodes.PythonCore.Exception, "Rating count would overflow past max uint32")
+			}
+
+			rating.Count++
+		}
+
+		ratingLog.IsRated = true
+		ratingLog.RatingValue = value
+
+		if ratingSettings.LockType != datastore_constants.RatingLockNone {
+			ratingLog.LockExpirationTime.FromTimestamp(manager.CalculateRatingExpirationTime(ratingSettings))
+		}
+
+		objectInfo.Ratings[ratingIndex].Rating = rating
+		objectInfos[target.DataID] = objectInfo
+		ratingLogs[target.DataID][target.Slot] = ratingLog
+
+		ratedTargets = append(ratedTargets, target)
+		ratedInfos = append(ratedInfos, rating)
+		ratedLogs = append(ratedLogs, ratingLog)
+
+		pRatings = append(pRatings, rating)
 		pResults = append(pResults, types.NewQResultSuccess(nex.ResultCodes.DataStore.Unknown))
 
 		// TODO - Create a log here manually, or continue to manually create logs at runtime?
 	}
 
+	// * NOW we check the latest targets error
+	if bool(transactional) && len(pResults) != 0 && pResults[len(pResults)-1].IsError() {
+		return nil, nex.NewError(uint32(pResults[len(pResults)-1]), "change_error")
+	}
+
+	errCode = database.RateObjectSlotsByDataStoreRatingTargets(transaction, connection.PID(), ratedTargets, ratedInfos, ratedLogs)
+	if errCode != nil {
+		return nil, errCode
+	}
+
+	if err := transaction.Commit(context.Background()); err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
+
 	if transactional {
-		// * NOW we check the latest targets error
-		if len(pResults) != 0 && pResults[len(pResults)-1].IsError() {
-			return nil, nex.NewError(uint32(pResults[len(pResults)-1]), "change_error")
-		}
-
-		if err := transaction.Commit(context.Background()); err != nil {
-			// TODO - Send more specific errors?
-			return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
-		}
-
 		// * Results list is empty when transactions are used
 		pResults = types.NewList[types.QResult]()
+	}
+
+	if !fetchRatings {
+		// * Ratings list is empty when not requested
+		pRatings = types.NewList[datastore_types.DataStoreRatingInfo]()
 	}
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())

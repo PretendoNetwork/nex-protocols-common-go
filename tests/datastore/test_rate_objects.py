@@ -607,6 +607,17 @@ async def test_fetch_ratings(unique_data_type, fetch_ratings):
 
 	assert await helpers.rating_slot_info(data_id) == (15, 1, 10)
 
+async def test_failed_ratings_dont_return_when_not_asked_for(unique_data_type):
+	"""
+	A failure respects fetch_ratings, despite being an early return
+	"""
+
+	data_id = await helpers.post_rated(data_type=unique_data_type)
+	response = await rate(nex.FRIEND_A, [helpers.rating_target(helpers.UNKNOWN_DATA_ID, 0), helpers.rating_target(data_id, 0)], [rating(1)], fetch_ratings=False)
+
+	assert helpers.result_names(response.results) == ["DataStore::NotFound", None]
+	assert response.infos == []
+
 # * Access permission tests
 # *
 # * Objects can always be rated by their owner. For everyone else, it
