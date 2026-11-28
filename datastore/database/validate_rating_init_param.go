@@ -7,7 +7,7 @@ import (
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
 )
 
-func validateRatingInitParam(ratingInitParam datastore_types.DataStoreRatingInitParamWithSlot) *nex.Error {
+func ValidateRatingInitParam(ratingInitParam datastore_types.DataStoreRatingInitParamWithSlot) *nex.Error {
 	// * Sent as an SInt8, but only values 0-15 are allowed? Why Nintendo?
 	if ratingInitParam.Slot < 0 || ratingInitParam.Slot > types.Int8(datastore_constants.RatingSlotMax) {
 		return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with an invalid rating slot")

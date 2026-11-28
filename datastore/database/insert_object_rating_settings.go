@@ -14,7 +14,7 @@ func InsertObjectRatingSettings(database common_globals.Database, dataID uint64,
 	}
 
 	for _, ratingInitParam := range ratingInitParams {
-		errCode := validateRatingInitParam(ratingInitParam)
+		errCode := ValidateRatingInitParam(ratingInitParam)
 		if errCode != nil {
 			return errCode
 		}

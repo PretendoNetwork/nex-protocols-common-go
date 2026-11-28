@@ -99,7 +99,7 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 
 	seenRatingSlots := make([]int8, 0)
 	for _, ratingInitParam := range param.RatingInitParams {
-		errCode := validateRatingInitParam(ratingInitParam)
+		errCode := ValidateRatingInitParam(ratingInitParam)
 		if errCode != nil {
 			return 0, errCode
 		}

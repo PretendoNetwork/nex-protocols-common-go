@@ -36,7 +36,7 @@ func InitializeObjectRatingSlotByPreparePostParam(database common_globals.Databa
 			continue
 		}
 
-		errCode := validateRatingInitParam(ratingInitParam)
+		errCode := ValidateRatingInitParam(ratingInitParam)
 		if errCode != nil {
 			return errCode
 		}
