@@ -1,6 +1,11 @@
 package datastore
 
 import (
+	"context"
+	"math"
+	"slices"
+	"time"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
@@ -20,8 +25,6 @@ func (commonProtocol *CommonProtocol) rateObject(err error, packet nex.PacketInt
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
-	// TODO - Add rollback for when error occurs
-
 	if target.DataID == types.UInt64(datastore_constants.InvalidDataID) {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
 	}
@@ -30,31 +33,67 @@ func (commonProtocol *CommonProtocol) rateObject(err error, packet nex.PacketInt
 		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
 	}
 
-	metaInfo, accessPassword, errCode := database.GetAccessObjectInfoByDataID(manager.Database, target.DataID)
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
+
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
+	targets := types.List[datastore_types.DataStoreRatingTarget]{target}
+
+	// * Lock the slot until the end to prevent multiple ratings from the same user
+	// * in a short timeframe getting past the rating locks
+	errCode := database.LockRatingSlotsByDataStoreRatingTargets(transaction, targets)
 	if errCode != nil {
 		return nil, errCode
 	}
 
-	var ownerFriendPIDs []uint64
-	if manager.GetUserFriendPIDsMulti != nil && metaInfo.OwnerID != connection.PID() && (metaInfo.Permission.Permission == datastore_constants.PermissionFriend || metaInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend) {
-		ownerFriendPIDs = manager.GetUserFriendPIDsMulti([]uint64{uint64(metaInfo.OwnerID)})[uint64(metaInfo.OwnerID)]
+	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(transaction, types.List[types.UInt64]{target.DataID})
+	if errCode != nil {
+		return nil, errCode
 	}
 
-	errCode = manager.VerifyObjectAccessPermission(connection.PID(), metaInfo, accessPassword, param.AccessPassword, ownerFriendPIDs)
+	objectInfo, ok := objectInfos[target.DataID]
+	if !ok {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+	}
+
+	if !objectInfo.Uploaded || !objectInfo.ExpireTime.Standard().After(time.Now().UTC()) {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+	}
+
+	if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.Status != datastore_constants.DataStatusPending && objectInfo.Status != datastore_constants.DataStatusRejected {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+	}
+
+	var ownerFriendPIDs []uint64
+	if manager.GetUserFriendPIDsMulti != nil && objectInfo.OwnerID != connection.PID() && (objectInfo.Permission.Permission == datastore_constants.PermissionFriend || objectInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend) {
+		ownerFriendPIDs = manager.GetUserFriendPIDsMulti([]uint64{uint64(objectInfo.OwnerID)})[uint64(objectInfo.OwnerID)]
+	}
+
+	errCode = manager.VerifyObjectAccessPermission(connection.PID(), objectInfo.MetaInfo(), objectInfo.AccessPassword, param.AccessPassword, ownerFriendPIDs)
 	if errCode != nil {
 		return nil, errCode
 	}
 
 	// * The owner of an object can always view their objects, but normal users cannot
-	if metaInfo.Status != datastore_constants.DataStatusNone && metaInfo.OwnerID != connection.PID() {
+	if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.OwnerID != connection.PID() {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
 	}
 
-	// TODO - Refactor out this hack. We store decoded flags in Postgres, stop manually parsing them again here
-	ratingSettings, errCode := database.GetObjectRatingSlotSettings(manager.Database, target.DataID, target.Slot)
-	if errCode != nil {
-		return nil, errCode
+	ratingIndex := slices.IndexFunc(objectInfo.RatingSettings, func(ratingSettings datastore_types.DataStoreRatingInitParamWithSlot) bool {
+		return types.UInt8(ratingSettings.Slot) == target.Slot
+	})
+
+	if ratingIndex == -1 {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
 	}
+
+	ratingSettings := objectInfo.RatingSettings[ratingIndex].Param
+	rating := objectInfo.Ratings[ratingIndex].Rating
 
 	// * The unknown flags 0x01, 0x02 and 0x20 make the slot impossible to rate.
 	// * 0x01 crashes on official servers, while 0x02 and 0x20 are just refused
@@ -68,6 +107,8 @@ func (commonProtocol *CommonProtocol) rateObject(err error, packet nex.PacketInt
 		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
 	}
 
+	modifiable := ratingSettings.Flag.HasFlag(datastore_constants.RatingFlagModifiable)
+	roundMinus := ratingSettings.Flag.HasFlag(datastore_constants.RatingFlagRoundMinus)
 	disableSelfRating := ratingSettings.Flag.HasFlag(datastore_constants.RatingFlagDisableSelfRating)
 
 	useMinimum := ratingSettings.InternalFlag.HasFlag(datastore_constants.RatingInternalFlagUseRangeMin)
@@ -83,13 +124,68 @@ func (commonProtocol *CommonProtocol) rateObject(err error, packet nex.PacketInt
 		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
 	}
 
-	if disableSelfRating && metaInfo.OwnerID == connection.PID() {
+	if disableSelfRating && objectInfo.OwnerID == connection.PID() {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "change_error")
 	}
 
-	errCode = database.RateObjectSlot(manager.Database, manager, target.DataID, target.Slot, connection.PID(), value, ratingSettings)
+	ratingLogs, errCode := database.GetUserRatingLogsByDataStoreRatingTargets(transaction, targets, connection.PID())
 	if errCode != nil {
 		return nil, errCode
+	}
+
+	ratingLog := ratingLogs[target.DataID][target.Slot]
+	if ratingSettings.LockType != datastore_constants.RatingLockNone && !ratingLog.LockExpirationTime.IsNever() && time.Now().UTC().Before(ratingLog.LockExpirationTime.Standard()) {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "change_error")
+	}
+
+	replacesRating := modifiable && bool(ratingLog.IsRated)
+	change := int64(value)
+	if replacesRating {
+		// * This is what the real server does, and yes it leads to weird results with negative rating values
+		change -= int64(ratingLog.RatingValue)
+	}
+
+	// * Going past an SInt64 throws an exception official servers
+	overflows := change > 0 && int64(rating.TotalValue) > math.MaxInt64-change
+	underflows := change < 0 && int64(rating.TotalValue) < math.MinInt64-change
+	if overflows || (underflows && !roundMinus) {
+		return nil, nex.NewError(nex.ResultCodes.PythonCore.Exception, "Rating value would overflow past max int64")
+	}
+
+	if underflows {
+		rating.TotalValue = 0
+	} else {
+		rating.TotalValue += types.Int64(change)
+	}
+
+	if roundMinus && rating.TotalValue < 0 {
+		rating.TotalValue = 0
+	}
+
+	if !replacesRating {
+		// TODO - This is a guess, need to verify if correct
+		if rating.Count == math.MaxUint32 {
+			return nil, nex.NewError(nex.ResultCodes.PythonCore.Exception, "Rating count would overflow past max uint32")
+		}
+
+		rating.Count++
+	}
+
+	ratingLog.IsRated = true
+	ratingLog.RatingValue = value
+
+	if ratingSettings.LockType != datastore_constants.RatingLockNone {
+		ratingLog.LockExpirationTime.FromTimestamp(manager.CalculateRatingExpirationTime(ratingSettings))
+	}
+
+	errCode = database.RateObjectSlotsByDataStoreRatingTargets(transaction, connection.PID(), targets, types.List[datastore_types.DataStoreRatingInfo]{rating}, types.List[datastore_types.DataStoreRatingLog]{ratingLog})
+	if errCode != nil {
+		return nil, errCode
+	}
+
+	if err := transaction.Commit(context.Background()); err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	// TODO - Create a log here manually, or continue to manually create logs at runtime?
@@ -97,10 +193,7 @@ func (commonProtocol *CommonProtocol) rateObject(err error, packet nex.PacketInt
 	var pRating datastore_types.DataStoreRatingInfo
 
 	if fetchRatings {
-		pRating, errCode = database.GetObjectRatingByDataIDAndSlot(manager.Database, target.DataID, target.Slot)
-		if errCode != nil {
-			return nil, errCode
-		}
+		pRating = rating
 	}
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
