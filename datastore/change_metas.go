@@ -44,7 +44,7 @@ func (commonProtocol *CommonProtocol) changeMetas(err error, packet nex.PacketIn
 	if !useDataIDList {
 		persistenceTargets := types.NewList[datastore_types.DataStorePersistenceTarget]()
 		for _, param := range params {
-			if param.PersistenceTarget.PersistenceSlotID != types.UInt16(datastore_constants.InvalidPersistenceSlotID) {
+			if (param.StructureVersion >= 1 || endpoint.LibraryVersions().DataStore.GreaterOrEqual("4.0.0")) && param.PersistenceTarget.PersistenceSlotID != types.UInt16(datastore_constants.InvalidPersistenceSlotID) {
 				persistenceTargets = append(persistenceTargets, param.PersistenceTarget)
 			}
 		}
@@ -55,7 +55,7 @@ func (commonProtocol *CommonProtocol) changeMetas(err error, packet nex.PacketIn
 		}
 
 		for _, param := range params {
-			if param.PersistenceTarget.PersistenceSlotID != types.UInt16(datastore_constants.InvalidPersistenceSlotID) {
+			if (param.StructureVersion >= 1 || endpoint.LibraryVersions().DataStore.GreaterOrEqual("4.0.0")) && param.PersistenceTarget.PersistenceSlotID != types.UInt16(datastore_constants.InvalidPersistenceSlotID) {
 				targetDataIDs = append(targetDataIDs, persistedObjectDataIDs[0])
 				persistedObjectDataIDs = persistedObjectDataIDs[1:]
 			} else {
