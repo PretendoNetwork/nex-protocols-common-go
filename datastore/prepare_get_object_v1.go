@@ -28,14 +28,12 @@ func (commonProtocol *CommonProtocol) prepareGetObjectV1(err error, packet nex.P
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
-	// TODO - Add rollback for when error occurs
-
 	if param.DataID == types.UInt32(datastore_constants.InvalidDataID) {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
 	}
 
 	// * V1 has no persistence target
-	metaInfo, accessPassword, errCode := database.GetAccessObjectInfoByDataID(manager.Database, types.UInt64(param.DataID))
+	metaInfo, accessPassword, version, errCode := database.GetAccessObjectInfoAndVersionByDataID(manager.Database, types.UInt64(param.DataID))
 	if errCode != nil {
 		return nil, errCode
 	}
@@ -56,21 +54,11 @@ func (commonProtocol *CommonProtocol) prepareGetObjectV1(err error, packet nex.P
 		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
 	}
 
-	errCode = database.UpdateObjectLock(manager.Database, metaInfo.DataID, param.LockID)
-	if errCode != nil {
-		return nil, errCode
-	}
-
 	if metaInfo.Flag.HasFlag(datastore_constants.DataFlagNotUseFileServer) {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "PrepareGetObjectV1 cannot be used with DataFlagNotUseFileServer")
 	}
 
-	errCode = database.UpdateObjectReferenceData(manager.Database, metaInfo.DataID)
-	if errCode != nil {
-		return nil, errCode
-	}
-
-	version, errCode := database.GetObjectLatestVersionNumber(manager.Database, metaInfo.DataID)
+	errCode = database.UpdateObjectLockAndReferenceDataByDataID(manager.Database, metaInfo.DataID, param.LockID)
 	if errCode != nil {
 		return nil, errCode
 	}

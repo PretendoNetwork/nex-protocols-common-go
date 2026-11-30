@@ -28,16 +28,15 @@ func (commonProtocol *CommonProtocol) prepareGetObject(err error, packet nex.Pac
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
-	// TODO - Add rollback for when error occurs
-
 	var metaInfo datastore_types.DataStoreMetaInfo
 	var accessPassword types.UInt64
+	var version uint32
 	var errCode *nex.Error
 
 	if param.PersistenceTarget.PersistenceSlotID != types.UInt16(datastore_constants.InvalidPersistenceSlotID) {
-		metaInfo, accessPassword, errCode = database.GetAccessObjectInfoByPersistenceTarget(manager.Database, param.PersistenceTarget)
+		metaInfo, accessPassword, version, errCode = database.GetAccessObjectInfoAndVersionByPersistenceTarget(manager.Database, param.PersistenceTarget)
 	} else if param.DataID != types.UInt64(datastore_constants.InvalidDataID) {
-		metaInfo, accessPassword, errCode = database.GetAccessObjectInfoByDataID(manager.Database, param.DataID)
+		metaInfo, accessPassword, version, errCode = database.GetAccessObjectInfoAndVersionByDataID(manager.Database, param.DataID)
 	} else {
 		// * If both the PersistenceTarget and DataID are not set, bail
 		errCode = nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
@@ -62,21 +61,11 @@ func (commonProtocol *CommonProtocol) prepareGetObject(err error, packet nex.Pac
 		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
 	}
 
-	errCode = database.UpdateObjectLock(manager.Database, metaInfo.DataID, param.LockID)
-	if errCode != nil {
-		return nil, errCode
-	}
-
 	if metaInfo.Flag.HasFlag(datastore_constants.DataFlagNotUseFileServer) {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "PrepareGetObject cannot be used with DataFlagNotUseFileServer")
 	}
 
-	errCode = database.UpdateObjectReferenceData(manager.Database, metaInfo.DataID)
-	if errCode != nil {
-		return nil, errCode
-	}
-
-	version, errCode := database.GetObjectLatestVersionNumber(manager.Database, metaInfo.DataID)
+	errCode = database.UpdateObjectLockAndReferenceDataByDataID(manager.Database, metaInfo.DataID, param.LockID)
 	if errCode != nil {
 		return nil, errCode
 	}
