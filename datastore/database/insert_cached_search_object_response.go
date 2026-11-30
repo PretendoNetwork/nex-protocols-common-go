@@ -16,14 +16,11 @@ func InsertCachedSearchObjectResponse(database common_globals.Database, manager 
 		return nil
 	}
 
-	// * Get rid of old expired caches
-	_, err := database.Exec(context.Background(), `DELETE FROM datastore.search_cache WHERE expiration_date <= (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')`)
-	if err != nil {
-		// TODO - Send more specific errors?
-		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
-	}
-
-	_, err = database.Exec(context.Background(), `
+	_, err := database.Exec(context.Background(), `
+		WITH expired AS (
+			DELETE FROM datastore.search_cache
+			WHERE expiration_date <= (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AND NOT (pid = @pid AND param = @param)
+		)
 		INSERT INTO datastore.search_cache (
 			pid,
 			param,

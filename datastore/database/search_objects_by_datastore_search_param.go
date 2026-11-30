@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"slices"
 
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
@@ -19,8 +20,15 @@ func SearchObjectsByDataStoreSearchParam(database common_globals.Database, manag
 		return pSearchResult, errCode
 	}
 
+	checkFriends := param.OwnerType == datastore_constants.SearchTargetFriend || slices.Contains([]datastore_constants.SearchType{
+		datastore_constants.SearchTypeFriend,
+		datastore_constants.SearchTypeReceivedSpecified,
+		datastore_constants.SearchTypeReceived,
+		datastore_constants.SearchTypePublicExcludeOwnAndFriends,
+	}, param.SearchTarget)
+
 	friendPIDs := make([]uint64, 0)
-	if manager.GetUserFriendPIDsMulti != nil {
+	if manager.GetUserFriendPIDsMulti != nil && checkFriends {
 		// * Have to append here because gRPC will decode an empty list as nil
 		// * and pgx handles a nil slice vs a non-nil empty slice differently
 		friendPIDs = append(friendPIDs, manager.GetUserFriendPIDsMulti([]uint64{uint64(callerPID)})[uint64(callerPID)]...)
@@ -191,9 +199,19 @@ func SearchObjectsByDataStoreSearchParam(database common_globals.Database, manag
 		return pSearchResult, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
-	pSearchResult.Result, errCode = GetSearchResultsByDataIDsWithResultOption(database, dataIDs, param.ResultOption)
+	objectInfos, errCode := GetDataStoreObjectsAllInfoLatest(database, dataIDs)
 	if errCode != nil {
 		return pSearchResult, errCode
+	}
+
+	// * Permission recipients are never populated, for some reason
+	resultOption := param.ResultOption &^ datastore_constants.ResultFlagPermittedIDs
+
+	pSearchResult.Result = types.NewList[datastore_types.DataStoreMetaInfo]()
+	for _, dataID := range dataIDs {
+		if objectInfo, ok := objectInfos[dataID]; ok {
+			pSearchResult.Result = append(pSearchResult.Result, objectInfo.MetaInfoWithResultOption(resultOption))
+		}
 	}
 
 	if !totalCountEnabled {
