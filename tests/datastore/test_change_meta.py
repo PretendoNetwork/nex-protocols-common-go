@@ -633,6 +633,25 @@ async def test_anybody_can_change_an_object_which_allows_it(unique_data_type, po
 
 	assert (await helpers.get_meta(nex.FRIEND_A, data_id=data_id)).name == "after"
 
+@pytest.mark.parametrize("permission, recipients, pid, allowed", helpers.UPDATE_PERMISSIONS)
+async def test_the_update_permission(unique_data_type, permission, recipients, pid, allowed):
+	"""
+	Only users update permissions can change the metadata
+	"""
+
+	access = helpers.permission(permission=constants.Permission.PERMISSION_PUBLIC)
+	update = helpers.permission(permission=permission, recipients=recipients)
+	data_id = await helpers.post_with_before_metadata(helpers.post_meta_binary, nex.FRIEND_A, data_type=unique_data_type, permission=access, delete_permission=update)
+
+	if not allowed:
+		assert await change_error(pid, data_id=data_id, modifies_flag=constants.ModificationFlag.MODIFICATION_FLAG_NAME, name="after") == "DataStore::PermissionDenied"
+		assert (await helpers.get_meta(nex.FRIEND_A, data_id=data_id)).name == helpers.BEFORE_NAME
+		return
+
+	await change(pid, data_id=data_id, modifies_flag=constants.ModificationFlag.MODIFICATION_FLAG_NAME, name="after")
+
+	assert (await helpers.get_meta(nex.FRIEND_A, data_id=data_id)).name == "after"
+
 @pytest.mark.parametrize("post", helpers.POST_METHODS)
 async def test_the_right_update_password_gets_in(unique_data_type, post):
 	"""

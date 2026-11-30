@@ -71,7 +71,7 @@ func (commonProtocol *CommonProtocol) changeMetasV1(err error, packet nex.Packet
 
 	ownerPIDs := make([]uint64, 0, len(objectInfos))
 	for _, objectInfo := range objectInfos {
-		if objectInfo.Permission.Permission == datastore_constants.PermissionFriend || objectInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend {
+		if objectInfo.DelPermission.Permission == datastore_constants.PermissionFriend || objectInfo.DelPermission.Permission == datastore_constants.PermissionSpecifiedFriend {
 			if !slices.Contains(ownerPIDs, uint64(objectInfo.OwnerID)) {
 				ownerPIDs = append(ownerPIDs, uint64(objectInfo.OwnerID))
 			}
