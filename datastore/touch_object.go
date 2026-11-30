@@ -30,7 +30,6 @@ func (commonProtocol *CommonProtocol) touchObject(err error, packet nex.PacketIn
 	// * file server so they can increase their expiration
 	// * and reference data, since  PrepareGetObject/V1
 	// * does not work for objects not in the file server
-	// TODO - Add rollback for when error occurs
 
 	if param.DataID == types.UInt64(datastore_constants.InvalidDataID) {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
@@ -56,12 +55,7 @@ func (commonProtocol *CommonProtocol) touchObject(err error, packet nex.PacketIn
 		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
 	}
 
-	errCode = database.UpdateObjectLock(manager.Database, metaInfo.DataID, param.LockID)
-	if errCode != nil {
-		return nil, errCode
-	}
-
-	errCode = database.UpdateObjectReferenceData(manager.Database, metaInfo.DataID)
+	errCode = database.UpdateObjectLockAndReferenceDataByDataID(manager.Database, metaInfo.DataID, param.LockID)
 	if errCode != nil {
 		return nil, errCode
 	}
