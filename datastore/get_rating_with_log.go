@@ -1,6 +1,9 @@
 package datastore
 
 import (
+	"slices"
+	"time"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
@@ -28,44 +31,52 @@ func (commonProtocol *CommonProtocol) getRatingWithLog(err error, packet nex.Pac
 		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
 	}
 
-	metaInfo, objectAccessPassword, errCode := database.GetAccessObjectInfoByDataID(manager.Database, target.DataID)
+	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, types.List[types.UInt64]{target.DataID})
 	if errCode != nil {
 		return nil, errCode
 	}
 
-	var ownerFriendPIDs []uint64
-	if manager.GetUserFriendPIDsMulti != nil && metaInfo.OwnerID != connection.PID() && (metaInfo.Permission.Permission == datastore_constants.PermissionFriend || metaInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend) {
-		ownerFriendPIDs = manager.GetUserFriendPIDsMulti([]uint64{uint64(metaInfo.OwnerID)})[uint64(metaInfo.OwnerID)]
+	objectInfo, ok := objectInfos[target.DataID]
+	if !ok || !objectInfo.Uploaded || !objectInfo.ExpireTime.Standard().After(time.Now().UTC()) {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
 	}
 
-	errCode = manager.VerifyObjectAccessPermission(connection.PID(), metaInfo, objectAccessPassword, accessPassword, ownerFriendPIDs)
+	if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.Status != datastore_constants.DataStatusPending && objectInfo.Status != datastore_constants.DataStatusRejected {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+	}
+
+	var ownerFriendPIDs []uint64
+	if manager.GetUserFriendPIDsMulti != nil && objectInfo.OwnerID != connection.PID() && (objectInfo.Permission.Permission == datastore_constants.PermissionFriend || objectInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend) {
+		ownerFriendPIDs = manager.GetUserFriendPIDsMulti([]uint64{uint64(objectInfo.OwnerID)})[uint64(objectInfo.OwnerID)]
+	}
+
+	errCode = manager.VerifyObjectAccessPermission(connection.PID(), objectInfo.MetaInfo(), objectInfo.AccessPassword, accessPassword, ownerFriendPIDs)
 	if errCode != nil {
 		return nil, errCode
 	}
 
 	// * The owner of an object can always view their objects, but normal users cannot
-	if metaInfo.Status != datastore_constants.DataStatusNone && metaInfo.OwnerID != connection.PID() {
+	if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.OwnerID != connection.PID() {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
 	}
 
-	// TODO - Refactor out this hack. We store decoded flags in Postgres, stop manually parsing them again here
-	ratingSettings, errCode := database.GetObjectRatingSlotSettings(manager.Database, target.DataID, target.Slot)
-	if errCode != nil {
-		return nil, errCode
+	ratingIndex := slices.IndexFunc(objectInfo.Ratings, func(rating datastore_types.DataStoreRatingInfoWithSlot) bool {
+		return rating.Slot == types.Int8(target.Slot)
+	})
+
+	if ratingIndex == -1 {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Rating slot not found")
 	}
 
+	// TODO - Refactor out this hack. We store decoded flags in Postgres, stop manually parsing them again here
 	// * A slot only creates a rating log if it is modifiable or uses any lock type.
 	// * The unknown flags 0x01 and 0x02 also create logs, but make the slot impossible
 	// * to rate
 	// TODO - Move these unknown flags to nex-protocols-go
+	ratingSettings := objectInfo.RatingSettings[ratingIndex].Param
 	flags := ratingSettings.Flag
 	if !(flags.HasFlag(0x01) || flags.HasFlag(0x02) || flags.HasFlag(datastore_constants.RatingFlagModifiable) || ratingSettings.LockType != datastore_constants.RatingLockNone) {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "change_error")
-	}
-
-	pRating, errCode := database.GetObjectRatingByDataIDAndSlot(manager.Database, target.DataID, target.Slot)
-	if errCode != nil {
-		return nil, errCode
 	}
 
 	pRatingLog, errCode := database.GetUserRatingLog(manager.Database, target.DataID, target.Slot, connection.PID())
@@ -75,7 +86,7 @@ func (commonProtocol *CommonProtocol) getRatingWithLog(err error, packet nex.Pac
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
 
-	pRating.WriteTo(rmcResponseStream)
+	objectInfo.Ratings[ratingIndex].Rating.WriteTo(rmcResponseStream)
 	pRatingLog.WriteTo(rmcResponseStream)
 
 	rmcResponseBody := rmcResponseStream.Bytes()
