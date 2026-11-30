@@ -11,17 +11,62 @@ import (
 )
 
 func GetUpdateObjectInfoByPersistenceTarget(database common_globals.Database, persistenceTarget datastore_types.DataStorePersistenceTarget) (datastore_types.DataStoreMetaInfo, types.UInt64, *nex.Error) {
-	var dataID types.UInt64
-	var metaInfo datastore_types.DataStoreMetaInfo // * Only used for error responses
-	var updatePassword types.UInt64                // * Only used for error responses
+	var metaInfo datastore_types.DataStoreMetaInfo
+	var updatePassword types.UInt64
 
-	err := database.QueryRow(context.Background(),
-		`SELECT data_id FROM datastore.persistence_slots WHERE pid=@pid AND slot=@slot`,
-		pgx.StrictNamedArgs{
-			"pid":  persistenceTarget.OwnerID,
-			"slot": persistenceTarget.PersistenceSlotID,
-		},
-	).Scan(&dataID)
+	err := database.QueryRow(context.Background(), `
+		SELECT
+			o.data_id,
+			owner,
+			v.size,
+			name,
+			data_type,
+			meta_binary,
+			access_permission,
+			access_permission_recipients,
+			update_permission,
+			update_permission_recipients,
+			o.creation_date,
+			update_date,
+			expiration_days,
+			status,
+			reference_count,
+			refer_data_id,
+			raw_flags,
+			last_reference_date,
+			expiration_date,
+			tags,
+			update_password
+		FROM datastore.persistence_slots ps
+		JOIN datastore.objects o ON o.data_id = ps.data_id
+		JOIN datastore.object_versions v ON v.data_id = o.data_id AND v.version = (SELECT MAX(version) FROM datastore.object_versions WHERE data_id = o.data_id AND completed = true)
+		WHERE ps.pid=@pid AND ps.slot=@slot AND deleted=false AND expiration_date > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AND status NOT IN (1, 3, 4)
+	`, pgx.StrictNamedArgs{
+		"pid":  persistenceTarget.OwnerID,
+		"slot": persistenceTarget.PersistenceSlotID,
+	}).Scan(
+		&metaInfo.DataID,
+		&metaInfo.OwnerID,
+		&metaInfo.Size,
+		&metaInfo.Name,
+		&metaInfo.DataType,
+		&metaInfo.MetaBinary,
+		&metaInfo.Permission.Permission,
+		&metaInfo.Permission.RecipientIDs,
+		&metaInfo.DelPermission.Permission,
+		&metaInfo.DelPermission.RecipientIDs,
+		&metaInfo.CreatedTime,
+		&metaInfo.UpdatedTime,
+		&metaInfo.Period,
+		&metaInfo.Status,
+		&metaInfo.ReferredCnt,
+		&metaInfo.ReferDataID,
+		&metaInfo.Flag,
+		&metaInfo.ReferredTime,
+		&metaInfo.ExpireTime,
+		&metaInfo.Tags,
+		&updatePassword,
+	)
 
 	if err != nil {
 		if err == pgx.ErrNoRows {
@@ -32,5 +77,5 @@ func GetUpdateObjectInfoByPersistenceTarget(database common_globals.Database, pe
 		return metaInfo, updatePassword, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
-	return GetUpdateObjectInfoByDataID(database, dataID)
+	return metaInfo, updatePassword, nil
 }
