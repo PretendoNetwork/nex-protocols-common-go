@@ -69,27 +69,14 @@ func (commonProtocol *CommonProtocol) perpetuateObject(err error, packet nex.Pac
 		return nil, errCode
 	}
 
-	metaInfo, _, errCode := database.GetAccessObjectInfoByDataID(transaction, dataID)
+	ownerPID, currentSlotID, oldDataID, errCode := database.GetPerpetuationInfoByDataID(transaction, connection.PID(), persistenceSlotID, dataID)
 	if errCode != nil {
 		return nil, errCode
 	}
 
 	// * Only an object owner can perpetuate it
-	if metaInfo.OwnerID != connection.PID() {
+	if ownerPID != connection.PID() {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
-	}
-
-	// TODO - All of this can probably be done in a single SQL query
-
-	oldDataID, errCode := database.GetPerpetuatedObjectID(transaction, connection.PID(), persistenceSlotID)
-	if errCode != nil {
-		common_globals.Logger.Errorf("Error on persisting object: %s", errCode.Error())
-		return nil, errCode
-	}
-
-	currentSlotID, errCode := database.GetPersistenceSlotIDByDataID(transaction, dataID)
-	if errCode != nil {
-		return nil, errCode
 	}
 
 	// * Trying to move an existing persisted object into an empty slot does nothing
