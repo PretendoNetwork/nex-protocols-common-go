@@ -1,6 +1,8 @@
 package datastore
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
@@ -19,26 +21,32 @@ func (commonProtocol *CommonProtocol) unperpetuateObject(err error, packet nex.P
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
-	// TODO - Add rollback for when error occurs
-
 	if persistenceSlotID >= types.UInt16(datastore_constants.NumPersistenceSlot) {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
 	}
 
-	oldDataID, errCode := database.GetPerpetuatedObjectID(manager.Database, connection.PID(), persistenceSlotID)
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
+
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
+	errCode := database.LockPersistenceSlot(transaction, connection.PID(), persistenceSlotID)
 	if errCode != nil {
-		common_globals.Logger.Errorf("Error on persisting object: %s", errCode.Error())
 		return nil, errCode
 	}
 
-	if oldDataID == datastore_constants.InvalidDataID {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+	errCode = database.UnperpetuateObjectByPersistenceSlot(transaction, connection.PID(), persistenceSlotID, deleteLastObject)
+	if errCode != nil {
+		return nil, errCode
 	}
 
-	errCode = database.UnperpetuateObjectByDataID(manager.Database, oldDataID, deleteLastObject)
-	if errCode != nil {
-		common_globals.Logger.Errorf("Error on unperpetuating object: %s", errCode.Error())
-		return nil, errCode
+	if err := transaction.Commit(context.Background()); err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	rmcResponse := nex.NewRMCSuccess(endpoint, nil)
