@@ -37,6 +37,11 @@ func (commonProtocol *CommonProtocol) completePostObjects(err error, packet nex.
 	// * Does nothing once the transaction has been committed successfully
 	defer transaction.Rollback(context.Background())
 
+	errCode := database.LockObjectsByDataIDs(transaction, dataIDs)
+	if errCode != nil {
+		return nil, errCode
+	}
+
 	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(transaction, dataIDs)
 	if errCode != nil {
 		return nil, errCode

@@ -12,7 +12,6 @@ import (
 	datastore "github.com/PretendoNetwork/nex-protocols-go/v2/datastore"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
-	"github.com/jackc/pgx/v5"
 )
 
 func (commonProtocol *CommonProtocol) deleteObjects(err error, packet nex.PacketInterface, callID uint32, params types.List[datastore_types.DataStoreDeleteParam], transactional types.Bool) (*nex.RMCMessage, *nex.Error) {
@@ -36,29 +35,21 @@ func (commonProtocol *CommonProtocol) deleteObjects(err error, packet nex.Packet
 		dataIDs = append(dataIDs, param.DataID)
 	}
 
-	var db common_globals.Database = manager.Database
-	var transaction pgx.Tx
-
-	if transactional {
-		var err error
-		transaction, err = manager.BeginTransaction()
-		if err != nil {
-			// TODO - Send more specific errors?
-			return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
-		}
-
-		// * Does nothing once the transaction has been committed successfully
-		defer transaction.Rollback(context.Background())
-
-		db = transaction
-
-		errCode := database.LockObjectsByDataIDs(db, dataIDs)
-		if errCode != nil {
-			return nil, errCode
-		}
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
-	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(db, dataIDs)
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
+	errCode := database.LockObjectsByDataIDs(transaction, dataIDs)
+	if errCode != nil {
+		return nil, errCode
+	}
+
+	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(transaction, dataIDs)
 	if errCode != nil {
 		return nil, errCode
 	}
@@ -134,16 +125,16 @@ func (commonProtocol *CommonProtocol) deleteObjects(err error, packet nex.Packet
 		return nil, nex.NewError(uint32(pResults[len(pResults)-1]), "change_error")
 	}
 
-	if errCode := database.DeleteObjectsByDataIDs(db, deletedDataIDs); errCode != nil {
+	if errCode := database.DeleteObjectsByDataIDs(transaction, deletedDataIDs); errCode != nil {
 		return nil, errCode
 	}
 
-	if transactional {
-		if err := transaction.Commit(context.Background()); err != nil {
-			// TODO - Send more specific errors?
-			return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
-		}
+	if err := transaction.Commit(context.Background()); err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
 
+	if transactional {
 		// * Results list is empty when transactions are used
 		pResults = types.NewList[types.QResult]()
 	}

@@ -1,6 +1,8 @@
 package datastore
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
@@ -24,8 +26,22 @@ func (commonProtocol *CommonProtocol) completeUpdateObject(err error, packet nex
 		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
 	}
 
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
+
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
+	errCode := database.LockObjectsByDataIDs(transaction, types.List[types.UInt64]{param.DataID})
+	if errCode != nil {
+		return nil, errCode
+	}
+
 	// * Only the user who initiated the update can actually complete it
-	preparer, errCode := database.GetObjectUpdatePreparer(manager.Database, param.DataID, param.Version)
+	preparer, errCode := database.GetObjectUpdatePreparer(transaction, param.DataID, param.Version)
 	if errCode != nil {
 		return nil, errCode
 	}
@@ -39,19 +55,24 @@ func (commonProtocol *CommonProtocol) completeUpdateObject(err error, packet nex
 	// *       to add later if it becomes a problem
 
 	if param.IsSuccess {
-		if errCode := database.CompleteObjectUpdate(manager.Database, param.DataID, param.Version); errCode != nil {
+		if errCode := database.CompleteObjectUpdate(transaction, param.DataID, param.Version); errCode != nil {
 			return nil, errCode
 		}
 
-		objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, types.List[types.UInt64]{param.DataID})
+		objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(transaction, types.List[types.UInt64]{param.DataID})
 		if errCode != nil {
 			return nil, errCode
 		}
 
 		// * Always notify the recipients even if it's not the latest version
-		if errCode := database.SendUpdateNotifications(manager.Database, manager, objectInfos, connection.PID()); errCode != nil {
+		if errCode := database.SendUpdateNotifications(transaction, manager, objectInfos, connection.PID()); errCode != nil {
 			return nil, errCode
 		}
+	}
+
+	if err := transaction.Commit(context.Background()); err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	rmcResponse := nex.NewRMCSuccess(endpoint, nil)

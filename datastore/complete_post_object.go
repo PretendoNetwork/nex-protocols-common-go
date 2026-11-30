@@ -1,6 +1,7 @@
 package datastore
 
 import (
+	"context"
 	"time"
 
 	"github.com/PretendoNetwork/nex-go/v2"
@@ -21,7 +22,21 @@ func (commonProtocol *CommonProtocol) completePostObject(err error, packet nex.P
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
-	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, types.List[types.UInt64]{param.DataID})
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
+
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
+	errCode := database.LockObjectsByDataIDs(transaction, types.List[types.UInt64]{param.DataID})
+	if errCode != nil {
+		return nil, errCode
+	}
+
+	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(transaction, types.List[types.UInt64]{param.DataID})
 	if errCode != nil {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, errCode.Message)
 	}
@@ -53,13 +68,18 @@ func (commonProtocol *CommonProtocol) completePostObject(err error, packet nex.P
 	// *       to add later if it becomes a problem
 
 	if param.IsSuccess {
-		if errCode := database.MarkObjectsUploaded(manager.Database, types.List[types.UInt64]{param.DataID}); errCode != nil {
+		if errCode := database.MarkObjectsUploaded(transaction, types.List[types.UInt64]{param.DataID}); errCode != nil {
 			return nil, errCode
 		}
 
-		if errCode := database.SendPostNotifications(manager.Database, manager, objectInfos, connection.PID()); errCode != nil {
+		if errCode := database.SendPostNotifications(transaction, manager, objectInfos, connection.PID()); errCode != nil {
 			return nil, errCode
 		}
+	}
+
+	if err := transaction.Commit(context.Background()); err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	rmcResponse := nex.NewRMCSuccess(endpoint, nil)

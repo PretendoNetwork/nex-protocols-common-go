@@ -1,6 +1,8 @@
 package datastore
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
@@ -43,14 +45,23 @@ func (commonProtocol *CommonProtocol) postMetaBinary(err error, packet nex.Packe
 		param.Flag |= datastore_constants.DataFlagNotUseFileServer
 	}
 
-	dataID, errCode := database.InsertObjectByPreparePostParam(manager.Database, manager, connection.PID(), param)
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
+
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
+	dataID, errCode := database.InsertObjectByPreparePostParam(transaction, manager, connection.PID(), param)
 	if errCode != nil {
 		common_globals.Logger.Errorf("Error on object init: %s", errCode.Error())
 		return nil, errCode
 	}
 
 	// TODO - Should this be moved inside InsertObjectByPreparePostParam?
-	errCode = database.InsertObjectRatingSettings(manager.Database, dataID, param.RatingInitParams)
+	errCode = database.InsertObjectRatingSettings(transaction, dataID, param.RatingInitParams)
 	if errCode != nil {
 		common_globals.Logger.Errorf("Error on rating init: %s", errCode.Error())
 		return nil, errCode
@@ -59,21 +70,27 @@ func (commonProtocol *CommonProtocol) postMetaBinary(err error, packet nex.Packe
 	// TODO - Should this be moved inside InsertObjectByPreparePostParam?
 	if param.PersistenceInitParam.PersistenceSlotID != types.UInt16(datastore_constants.InvalidPersistenceSlotID) {
 		slot := param.PersistenceInitParam.PersistenceSlotID
-		oldDataID, err := database.GetPerpetuatedObjectID(manager.Database, connection.PID(), slot)
+
+		errCode = database.LockPersistenceSlot(transaction, connection.PID(), slot)
+		if errCode != nil {
+			return nil, errCode
+		}
+
+		oldDataID, err := database.GetPerpetuatedObjectID(transaction, connection.PID(), slot)
 		if err != nil {
 			common_globals.Logger.Errorf("Error on persisting object: %s", err.Error())
 			return nil, err
 		}
 
 		if oldDataID != datastore_constants.InvalidDataID {
-			err := database.UnperpetuateObjectByDataID(manager.Database, oldDataID, param.PersistenceInitParam.DeleteLastObject)
+			err := database.UnperpetuateObjectByDataID(transaction, oldDataID, param.PersistenceInitParam.DeleteLastObject)
 			if err != nil {
 				common_globals.Logger.Errorf("Error on unperpetuating object: %s", err.Error())
 				return nil, err
 			}
 		}
 
-		err = database.PerpetuateObject(manager.Database, connection.PID(), param.PersistenceInitParam.PersistenceSlotID, dataID)
+		err = database.PerpetuateObject(transaction, connection.PID(), param.PersistenceInitParam.PersistenceSlotID, dataID)
 		if err != nil {
 			common_globals.Logger.Errorf("Error on perpetuating object: %s", err.Error())
 			return nil, err
@@ -84,14 +101,19 @@ func (commonProtocol *CommonProtocol) postMetaBinary(err error, packet nex.Packe
 	// * If DataFlagNeedCompletion is not set then the object is immediately "completed", so send
 	// * its notifications now. Otherwise they get sent when the object is completed
 	if !param.Flag.HasFlag(datastore_constants.DataFlagNeedCompletion) {
-		objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, types.List[types.UInt64]{types.UInt64(dataID)})
+		objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(transaction, types.List[types.UInt64]{types.UInt64(dataID)})
 		if errCode != nil {
 			return nil, errCode
 		}
 
-		if errCode := database.SendPostNotifications(manager.Database, manager, objectInfos, connection.PID()); errCode != nil {
+		if errCode := database.SendPostNotifications(transaction, manager, objectInfos, connection.PID()); errCode != nil {
 			return nil, errCode
 		}
+	}
+
+	if err := transaction.Commit(context.Background()); err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())

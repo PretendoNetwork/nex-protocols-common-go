@@ -1,6 +1,8 @@
 package datastore
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
@@ -27,16 +29,28 @@ func (commonProtocol *CommonProtocol) perpetuateObject(err error, packet nex.Pac
 	rmcResponse.MethodID = datastore.MethodPerpetuateObject
 	rmcResponse.CallID = callID
 
-	// TODO - Add rollback for when error occurs
-
 	if persistenceSlotID >= types.UInt16(datastore_constants.NumPersistenceSlot) {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+	}
+
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
+
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
+	errCode := database.LockPersistenceSlot(transaction, connection.PID(), persistenceSlotID)
+	if errCode != nil {
+		return nil, errCode
 	}
 
 	// * Trying to use InvalidDataID on an empty slot does nothing, but
 	// * a slot with an object already in it does error for some reason
 	if dataID == types.UInt64(datastore_constants.InvalidDataID) {
-		oldDataID, errCode := database.GetPerpetuatedObjectID(manager.Database, connection.PID(), persistenceSlotID)
+		oldDataID, errCode := database.GetPerpetuatedObjectID(transaction, connection.PID(), persistenceSlotID)
 		if errCode != nil {
 			return nil, errCode
 		}
@@ -48,7 +62,14 @@ func (commonProtocol *CommonProtocol) perpetuateObject(err error, packet nex.Pac
 		return rmcResponse, nil
 	}
 
-	metaInfo, _, errCode := database.GetAccessObjectInfoByDataID(manager.Database, dataID)
+	// * Lock the object too, after the slot, so that it cannot be perpetuated
+	// * into two empty slots at the same time
+	errCode = database.LockObjectsByDataIDs(transaction, types.List[types.UInt64]{dataID})
+	if errCode != nil {
+		return nil, errCode
+	}
+
+	metaInfo, _, errCode := database.GetAccessObjectInfoByDataID(transaction, dataID)
 	if errCode != nil {
 		return nil, errCode
 	}
@@ -60,13 +81,13 @@ func (commonProtocol *CommonProtocol) perpetuateObject(err error, packet nex.Pac
 
 	// TODO - All of this can probably be done in a single SQL query
 
-	oldDataID, errCode := database.GetPerpetuatedObjectID(manager.Database, connection.PID(), persistenceSlotID)
+	oldDataID, errCode := database.GetPerpetuatedObjectID(transaction, connection.PID(), persistenceSlotID)
 	if errCode != nil {
 		common_globals.Logger.Errorf("Error on persisting object: %s", errCode.Error())
 		return nil, errCode
 	}
 
-	currentSlotID, errCode := database.GetPersistenceSlotIDByDataID(manager.Database, dataID)
+	currentSlotID, errCode := database.GetPersistenceSlotIDByDataID(transaction, dataID)
 	if errCode != nil {
 		return nil, errCode
 	}
@@ -84,17 +105,22 @@ func (commonProtocol *CommonProtocol) perpetuateObject(err error, packet nex.Pac
 	// * If the same object is being put into the same slot, it has no "last object"
 	// * to delete
 	if oldDataID != datastore_constants.InvalidDataID && oldDataID != uint64(dataID) {
-		errCode := database.UnperpetuateObjectByDataID(manager.Database, oldDataID, deleteLastObject)
+		errCode := database.UnperpetuateObjectByDataID(transaction, oldDataID, deleteLastObject)
 		if errCode != nil {
 			common_globals.Logger.Errorf("Error on unperpetuating object: %s", errCode.Error())
 			return nil, errCode
 		}
 	}
 
-	errCode = database.PerpetuateObject(manager.Database, connection.PID(), persistenceSlotID, uint64(dataID))
+	errCode = database.PerpetuateObject(transaction, connection.PID(), persistenceSlotID, uint64(dataID))
 	if errCode != nil {
 		common_globals.Logger.Errorf("Error on perpetuating object: %s", errCode.Error())
 		return nil, errCode
+	}
+
+	if err := transaction.Commit(context.Background()); err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	return rmcResponse, nil

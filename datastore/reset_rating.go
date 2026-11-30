@@ -1,6 +1,8 @@
 package datastore
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
@@ -28,7 +30,16 @@ func (commonProtocol *CommonProtocol) resetRating(err error, packet nex.PacketIn
 		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
 	}
 
-	metaInfo, objectUpdatePassword, errCode := database.GetUpdateObjectInfoByDataID(manager.Database, target.DataID)
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
+
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
+	metaInfo, objectUpdatePassword, errCode := database.GetUpdateObjectInfoByDataID(transaction, target.DataID)
 	if errCode != nil {
 		return nil, errCode
 	}
@@ -48,9 +59,14 @@ func (commonProtocol *CommonProtocol) resetRating(err error, packet nex.PacketIn
 		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
 	}
 
-	errCode = database.DeleteObjectRatingsBySlot(manager.Database, target.DataID, target.Slot)
+	errCode = database.DeleteObjectRatingsBySlot(transaction, target.DataID, target.Slot)
 	if errCode != nil {
 		return nil, errCode
+	}
+
+	if err := transaction.Commit(context.Background()); err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	rmcResponse := nex.NewRMCSuccess(endpoint, nil)

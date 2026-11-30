@@ -24,23 +24,17 @@ func UnperpetuateObjectByDataID(database common_globals.Database, dataID uint64,
 			"data_id": dataID,
 		})
 	} else {
-		var expirationDays uint16
-		err = database.QueryRow(context.Background(), `SELECT expiration_days FROM datastore.objects WHERE data_id=@data_id`, pgx.StrictNamedArgs{
-			"data_id": dataID,
-		}).Scan(&expirationDays)
-		if err != nil {
-			// TODO - Send more specific errors?
-			return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
-		}
-
 		// * When an object leaves a persistence slot its expire time is reset
-		now := time.Now().UTC()
-		expirationDate := now.Add(time.Duration(expirationDays) * 24 * time.Hour)
-
-		_, err = database.Exec(context.Background(), `UPDATE datastore.objects SET expiration_date = @expiration_date, update_date = @update_date, true_update_date = @update_date WHERE data_id=@data_id`, pgx.StrictNamedArgs{
-			"expiration_date": expirationDate,
-			"update_date":     now,
-			"data_id":         dataID,
+		_, err = database.Exec(context.Background(), `
+			UPDATE datastore.objects
+			SET
+				expiration_date = @update_date::timestamp + (expiration_days * INTERVAL '1 day'),
+				update_date = @update_date,
+				true_update_date = @update_date
+			WHERE data_id=@data_id
+		`, pgx.StrictNamedArgs{
+			"update_date": time.Now().UTC(),
+			"data_id":     dataID,
 		})
 	}
 

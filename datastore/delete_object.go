@@ -1,6 +1,8 @@
 package datastore
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
@@ -19,7 +21,16 @@ func (commonProtocol *CommonProtocol) deleteObject(err error, packet nex.PacketI
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
-	metaInfo, updatePassword, errCode := database.GetUpdateObjectInfoByDataID(manager.Database, param.DataID)
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
+
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
+	metaInfo, updatePassword, errCode := database.GetUpdateObjectInfoByDataID(transaction, param.DataID)
 	if errCode != nil {
 		return nil, errCode
 	}
@@ -43,9 +54,14 @@ func (commonProtocol *CommonProtocol) deleteObject(err error, packet nex.PacketI
 		return nil, errCode
 	}
 
-	errCode = database.DeleteObject(manager.Database, param.DataID)
+	errCode = database.DeleteObject(transaction, param.DataID)
 	if errCode != nil {
 		return nil, errCode
+	}
+
+	if err := transaction.Commit(context.Background()); err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	rmcResponse := nex.NewRMCSuccess(endpoint, nil)

@@ -12,19 +12,11 @@ import (
 
 func InsertObjectUpdateByPrepareUpdateParam(transaction common_globals.Database, preparer types.PID, updateParam datastore_types.DataStorePrepareUpdateParam, currentData datastore_types.DataStoreMetaInfo) (types.UInt32, *nex.Error) {
 	// * Unlike when creating an object, updating it has no size limit for some reason
-	_, err := transaction.Exec(context.Background(), `SELECT 1 FROM datastore.objects WHERE data_id = @data_id FOR UPDATE`, pgx.StrictNamedArgs{
-		"data_id": currentData.DataID,
-	})
-	if err != nil {
-		// TODO - Send more specific errors?
-		return 0, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
-	}
-
 	var version types.UInt32
 
 	// * The next version is always sequential even if older versions aren't
-	// * completed yet
-	err = transaction.QueryRow(context.Background(), `
+	// * completed yet. Assumes the object is already locked
+	err := transaction.QueryRow(context.Background(), `
 		INSERT INTO datastore.object_versions (
 			data_id,
 			version,

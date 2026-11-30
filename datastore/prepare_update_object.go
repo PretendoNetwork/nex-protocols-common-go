@@ -36,7 +36,16 @@ func (commonProtocol *CommonProtocol) prepareUpdateObject(err error, packet nex.
 		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
 	}
 
-	metaInfo, updatePassword, errCode := database.GetUpdateObjectInfoByDataID(manager.Database, param.DataID)
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
+
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
+	metaInfo, updatePassword, errCode := database.GetUpdateObjectInfoByDataID(transaction, param.DataID)
 	if errCode != nil {
 		return nil, errCode
 	}
@@ -68,15 +77,6 @@ func (commonProtocol *CommonProtocol) prepareUpdateObject(err error, packet nex.
 	if metaInfo.Flag.HasFlag(datastore_constants.DataFlagNotUseFileServer) {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "PrepareUpdateObject cannot be used with DataFlagNotUseFileServer")
 	}
-
-	transaction, err := manager.BeginTransaction()
-	if err != nil {
-		// TODO - Send more specific errors?
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
-	}
-
-	// * Does nothing once the transaction has been committed successfully
-	defer transaction.Rollback(context.Background())
 
 	newVersion, errCode := database.InsertObjectUpdateByPrepareUpdateParam(transaction, connection.PID(), param, metaInfo)
 	if errCode != nil {
