@@ -31,7 +31,7 @@ type S3GetObjectData struct {
 	Size           uint32
 }
 
-// S3GetObjectData stores the data required for a
+// S3PostObjectData stores the data required for a
 // S3 client to upload an object to the storage
 // server
 type S3PostObjectData struct {
@@ -63,7 +63,7 @@ func (s3 S3) PresignGet(key string, lifetime time.Duration) (*S3GetObjectData, e
 	return s3.Manager.PresignGetObject(s3.Bucket, key, lifetime)
 }
 
-// PresignGet creates a presigned POST request to upload a new object
+// PresignPost creates a presigned POST request to upload a new object
 func (s3 S3) PresignPost(key string, lifetime time.Duration) (*S3PostObjectData, error) {
 	key = fmt.Sprintf("%s/%s", s3.KeyBase, key)
 	return s3.Manager.PresignPostObject(s3.Bucket, key, lifetime)
