@@ -1,3 +1,6 @@
+// Package datastore implements the common handlers for DataStoreProtocol
+//
+// See https://nintendo.wiki/wiki/NEX/Protocols/DataStoreProtocol
 package datastore
 
 import (
