@@ -35,13 +35,8 @@ func (commonProtocol *CommonProtocol) completeUpdateObject(err error, packet nex
 	// * Does nothing once the transaction has been committed successfully
 	defer transaction.Rollback(context.Background())
 
-	errCode := database.LockObjectsByDataIDs(transaction, types.List[types.UInt64]{param.DataID})
-	if errCode != nil {
-		return nil, errCode
-	}
-
 	// * Only the user who initiated the update can actually complete it
-	preparer, errCode := database.GetObjectUpdatePreparer(transaction, param.DataID, param.Version)
+	preparer, flags, errCode := database.GetObjectUpdatePreparerAndFlags(transaction, param.DataID, param.Version)
 	if errCode != nil {
 		return nil, errCode
 	}
@@ -59,14 +54,15 @@ func (commonProtocol *CommonProtocol) completeUpdateObject(err error, packet nex
 			return nil, errCode
 		}
 
-		objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(transaction, types.List[types.UInt64]{param.DataID})
-		if errCode != nil {
-			return nil, errCode
-		}
+		if flags.HasFlag(datastore_constants.DataFlagUseNotificationOnUpdate) {
+			objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(transaction, types.List[types.UInt64]{param.DataID})
+			if errCode != nil {
+				return nil, errCode
+			}
 
-		// * Always notify the recipients even if it's not the latest version
-		if errCode := database.SendUpdateNotifications(transaction, manager, objectInfos, connection.PID()); errCode != nil {
-			return nil, errCode
+			if errCode := database.SendUpdateNotifications(transaction, manager, objectInfos, connection.PID()); errCode != nil {
+				return nil, errCode
+			}
 		}
 	}
 
