@@ -41,6 +41,7 @@ func GetUpdateObjectInfoByPersistenceTarget(database common_globals.Database, pe
 		JOIN datastore.objects o ON o.data_id = ps.data_id
 		JOIN datastore.object_versions v ON v.data_id = o.data_id AND v.version = (SELECT MAX(version) FROM datastore.object_versions WHERE data_id = o.data_id AND completed = true)
 		WHERE ps.pid=@pid AND ps.slot=@slot AND deleted=false AND expiration_date > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AND status NOT IN (1, 3, 4)
+		FOR UPDATE OF o
 	`, pgx.StrictNamedArgs{
 		"pid":  persistenceTarget.OwnerID,
 		"slot": persistenceTarget.PersistenceSlotID,

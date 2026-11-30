@@ -1,6 +1,8 @@
 package datastore
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
@@ -28,8 +30,16 @@ func (commonProtocol *CommonProtocol) changeMetaV1(err error, packet nex.PacketI
 		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
 	}
 
-	// * V1 has no persistence target
-	metaInfo, updatePassword, errCode := database.GetUpdateObjectInfoByDataID(manager.Database, types.UInt64(param.DataID))
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
+
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
+	metaInfo, updatePassword, errCode := database.GetUpdateObjectInfoByDataID(transaction, types.UInt64(param.DataID))
 	if errCode != nil {
 		return nil, errCode
 	}
@@ -58,9 +68,14 @@ func (commonProtocol *CommonProtocol) changeMetaV1(err error, packet nex.PacketI
 		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
 	}
 
-	errCode = database.UpdateObjectMetadataV1(manager.Database, metaInfo, param)
+	errCode = database.UpdateObjectMetadataV1(transaction, metaInfo, param)
 	if errCode != nil {
 		return nil, errCode
+	}
+
+	if err := transaction.Commit(context.Background()); err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	rmcResponse := nex.NewRMCSuccess(endpoint, nil)

@@ -1,6 +1,8 @@
 package datastore
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
@@ -24,14 +26,23 @@ func (commonProtocol *CommonProtocol) changeMeta(err error, packet nex.PacketInt
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
+
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
 	var metaInfo datastore_types.DataStoreMetaInfo
 	var updatePassword types.UInt64
 	var errCode *nex.Error
 
 	if (param.StructureVersion >= 1 || endpoint.LibraryVersions().DataStore.GreaterOrEqual("4.0.0")) && param.PersistenceTarget.PersistenceSlotID != types.UInt16(datastore_constants.InvalidPersistenceSlotID) {
-		metaInfo, updatePassword, errCode = database.GetUpdateObjectInfoByPersistenceTarget(manager.Database, param.PersistenceTarget)
+		metaInfo, updatePassword, errCode = database.GetUpdateObjectInfoByPersistenceTarget(transaction, param.PersistenceTarget)
 	} else if param.DataID != types.UInt64(datastore_constants.InvalidDataID) {
-		metaInfo, updatePassword, errCode = database.GetUpdateObjectInfoByDataID(manager.Database, param.DataID)
+		metaInfo, updatePassword, errCode = database.GetUpdateObjectInfoByDataID(transaction, param.DataID)
 	} else {
 		// * If both the PersistenceTarget and DataID are not set, bail
 		errCode = nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
@@ -65,9 +76,14 @@ func (commonProtocol *CommonProtocol) changeMeta(err error, packet nex.PacketInt
 		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
 	}
 
-	errCode = database.UpdateObjectMetadata(manager.Database, manager, metaInfo, param)
+	errCode = database.UpdateObjectMetadata(transaction, manager, metaInfo, param)
 	if errCode != nil {
 		return nil, errCode
+	}
+
+	if err := transaction.Commit(context.Background()); err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	rmcResponse := nex.NewRMCSuccess(endpoint, nil)

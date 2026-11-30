@@ -1,6 +1,7 @@
 package datastore
 
 import (
+	"context"
 	"slices"
 	"time"
 
@@ -40,6 +41,15 @@ func (commonProtocol *CommonProtocol) changeMetas(err error, packet nex.PacketIn
 		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
 	}
 
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
+
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
 	targetDataIDs := dataIDs
 	if !useDataIDList {
 		persistenceTargets := types.NewList[datastore_types.DataStorePersistenceTarget]()
@@ -49,7 +59,7 @@ func (commonProtocol *CommonProtocol) changeMetas(err error, packet nex.PacketIn
 			}
 		}
 
-		persistedObjectDataIDs, errCode := database.GetObjectDataIDsByPersistenceTargets(manager.Database, persistenceTargets)
+		persistedObjectDataIDs, errCode := database.GetObjectDataIDsByPersistenceTargets(transaction, persistenceTargets)
 		if errCode != nil {
 			return nil, errCode
 		}
@@ -64,7 +74,13 @@ func (commonProtocol *CommonProtocol) changeMetas(err error, packet nex.PacketIn
 		}
 	}
 
-	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, targetDataIDs)
+	// * Lock the objects until the end so that multiple calls dont overwrite each other
+	errCode := database.LockObjectsByDataIDs(transaction, targetDataIDs)
+	if errCode != nil {
+		return nil, errCode
+	}
+
+	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(transaction, targetDataIDs)
 	if errCode != nil {
 		return nil, errCode
 	}
@@ -214,8 +230,13 @@ func (commonProtocol *CommonProtocol) changeMetas(err error, packet nex.PacketIn
 		return nil, nex.NewError(uint32(pResults[len(pResults)-1]), "change_error")
 	}
 
-	if errCode := database.UpdateObjectsMetadataByModificationFlags(manager.Database, objectInfos, modificationFlags, now); errCode != nil {
+	if errCode := database.UpdateObjectsMetadataByModificationFlags(transaction, objectInfos, modificationFlags, now); errCode != nil {
 		return nil, errCode
+	}
+
+	if err := transaction.Commit(context.Background()); err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	if transactional {
