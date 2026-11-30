@@ -52,18 +52,6 @@ func (commonProtocol *CommonProtocol) preparePostObject(err error, packet nex.Pa
 		return nil, errCode
 	}
 
-	ratingDataIDs := make(types.List[types.UInt64], len(param.RatingInitParams))
-	for i := range ratingDataIDs {
-		ratingDataIDs[i] = types.UInt64(dataID)
-	}
-
-	// TODO - Should this be moved inside InsertObjectByPreparePostParam?
-	errCode = database.InsertObjectRatingSlotsByDataIDs(transaction, ratingDataIDs, param.RatingInitParams)
-	if errCode != nil {
-		common_globals.Logger.Errorf("Error on rating init: %s", errCode.Error())
-		return nil, errCode
-	}
-
 	// TODO - Should this be moved inside InsertObjectByPreparePostParam?
 	if param.PersistenceInitParam.PersistenceSlotID != types.UInt16(datastore_constants.InvalidPersistenceSlotID) {
 		slot := param.PersistenceInitParam.PersistenceSlotID

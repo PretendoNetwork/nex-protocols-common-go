@@ -61,13 +61,6 @@ func (commonProtocol *CommonProtocol) postMetaBinary(err error, packet nex.Packe
 	}
 
 	// TODO - Should this be moved inside InsertObjectByPreparePostParam?
-	errCode = database.InsertObjectRatingSettings(transaction, dataID, param.RatingInitParams)
-	if errCode != nil {
-		common_globals.Logger.Errorf("Error on rating init: %s", errCode.Error())
-		return nil, errCode
-	}
-
-	// TODO - Should this be moved inside InsertObjectByPreparePostParam?
 	if param.PersistenceInitParam.PersistenceSlotID != types.UInt16(datastore_constants.InvalidPersistenceSlotID) {
 		slot := param.PersistenceInitParam.PersistenceSlotID
 
@@ -86,7 +79,7 @@ func (commonProtocol *CommonProtocol) postMetaBinary(err error, packet nex.Packe
 	// TODO - Should this be moved inside InsertObjectByPreparePostParam?
 	// * If DataFlagNeedCompletion is not set then the object is immediately "completed", so send
 	// * its notifications now. Otherwise they get sent when the object is completed
-	if !param.Flag.HasFlag(datastore_constants.DataFlagNeedCompletion) {
+	if !param.Flag.HasFlag(datastore_constants.DataFlagNeedCompletion) && param.Flag.HasFlag(datastore_constants.DataFlagUseNotificationOnPost) {
 		objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(transaction, types.List[types.UInt64]{types.UInt64(dataID)})
 		if errCode != nil {
 			return nil, errCode

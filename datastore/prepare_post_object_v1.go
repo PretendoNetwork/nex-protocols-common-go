@@ -72,18 +72,6 @@ func (commonProtocol *CommonProtocol) preparePostObjectV1(err error, packet nex.
 		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "change_error")
 	}
 
-	ratingDataIDs := make(types.List[types.UInt64], len(newParam.RatingInitParams))
-	for i := range ratingDataIDs {
-		ratingDataIDs[i] = types.UInt64(dataID)
-	}
-
-	// TODO - Should this be moved inside InsertObjectByPreparePostParam?
-	errCode = database.InsertObjectRatingSlotsByDataIDs(manager.Database, ratingDataIDs, newParam.RatingInitParams)
-	if errCode != nil {
-		common_globals.Logger.Errorf("Error on rating init: %s", errCode.Error())
-		return nil, errCode
-	}
-
 	// * Format "DataID_Version", where "Version" always starts at 1
 	key := fmt.Sprintf("objects/%020d_%010d.bin", dataID, 1)
 	postData, err := manager.S3.PresignPost(key, time.Minute*15)

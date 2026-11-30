@@ -162,11 +162,35 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 		expirationDate = types.NewPermanentDateTime().Standard()
 	}
 
+	// * Flatten everything so Postgres can insert it all in one query
+	ratingSlots := make([]types.Int8, 0, len(param.RatingInitParams))
+	ratingFlags := make([]datastore_constants.RatingFlag, 0, len(param.RatingInitParams))
+	ratingInternalFlags := make([]datastore_constants.RatingInternalFlag, 0, len(param.RatingInitParams))
+	ratingMinimumValues := make([]types.Int32, 0, len(param.RatingInitParams))
+	ratingMaximumValues := make([]types.Int32, 0, len(param.RatingInitParams))
+	ratingInitialValues := make([]types.Int64, 0, len(param.RatingInitParams))
+	ratingLockTypes := make([]datastore_constants.RatingLockType, 0, len(param.RatingInitParams))
+	ratingLockPeriodDurations := make([]datastore_constants.RatingLockPeriodDay, 0, len(param.RatingInitParams))
+	ratingLockPeriodHours := make([]types.Int8, 0, len(param.RatingInitParams))
+
+	for _, ratingInitParam := range param.RatingInitParams {
+		ratingSlots = append(ratingSlots, ratingInitParam.Slot)
+		ratingFlags = append(ratingFlags, ratingInitParam.Param.Flag)
+		ratingInternalFlags = append(ratingInternalFlags, ratingInitParam.Param.InternalFlag)
+		ratingMinimumValues = append(ratingMinimumValues, ratingInitParam.Param.RangeMin)
+		ratingMaximumValues = append(ratingMaximumValues, ratingInitParam.Param.RangeMax)
+		ratingInitialValues = append(ratingInitialValues, ratingInitParam.Param.InitialValue)
+		ratingLockTypes = append(ratingLockTypes, ratingInitParam.Param.LockType)
+		ratingLockPeriodDurations = append(ratingLockPeriodDurations, ratingInitParam.Param.PeriodDuration)
+		ratingLockPeriodHours = append(ratingLockPeriodHours, ratingInitParam.Param.PeriodHour)
+	}
+
 	var dataID uint64
 
-	// * The object and its first version are inserted together. An empty
-	// * MetaBinary is stored as NULL so that GetSpecificMeta can tell it
-	// * apart from a MetaBinary that was later updated to have a size of 0
+	// * The object, its first version and its rating slots are inserted
+	// * together. An empty MetaBinary is stored as NULL so that GetSpecificMeta
+	// * can tell it apart from a MetaBinary that was later updated to have a
+	// * size of 0
 	// TODO - Ugly ass hacks man, we need to change the DB schema
 	err := database.QueryRow(context.Background(), `WITH object AS (
 		INSERT INTO datastore.objects (
@@ -220,6 +244,53 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 			@update_password,
 			@expiration_date
 		) RETURNING data_id
+	), ratings AS (
+		INSERT INTO datastore.rating_slots (
+			data_id,
+			slot,
+			raw_flags,
+			raw_internal_flags,
+			minimum_value,
+			maximum_value,
+			initial_value,
+			total_value,
+			lock_type,
+			lock_period_duration,
+			lock_period_hour,
+			allow_multiple_ratings,
+			round_negatives,
+			disable_self_rating,
+			use_minimum,
+			use_maximum
+		)
+		SELECT
+			object.data_id,
+			r.slot,
+			r.raw_flags,
+			r.raw_internal_flags,
+			r.minimum_value,
+			r.maximum_value,
+			r.initial_value,
+			r.initial_value,
+			r.lock_type,
+			r.lock_period_duration,
+			r.lock_period_hour,
+			(r.raw_flags & @rating_flag_modifiable) != 0,
+			(r.raw_flags & @rating_flag_round_minus) != 0,
+			(r.raw_flags & @rating_flag_disable_self_rating) != 0,
+			(r.raw_internal_flags & @rating_internal_flag_use_range_min) != 0,
+			(r.raw_internal_flags & @rating_internal_flag_use_range_max) != 0
+		FROM object, unnest(
+			@rating_slots::smallint[],
+			@rating_raw_flags::smallint[],
+			@rating_raw_internal_flags::smallint[],
+			@rating_minimum_values::numeric[],
+			@rating_maximum_values::numeric[],
+			@rating_initial_values::numeric[],
+			@rating_lock_types::smallint[],
+			@rating_lock_period_durations::int[],
+			@rating_lock_period_hours::smallint[]
+		) AS r(slot, raw_flags, raw_internal_flags, minimum_value, maximum_value, initial_value, lock_type, lock_period_duration, lock_period_hour)
 	)
 	INSERT INTO datastore.object_versions (
 		data_id,
@@ -259,6 +330,20 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 			"size":                                 param.Size,
 			"extra_data":                           param.ExtraData,
 			"completed":                            uploadCompleted,
+			"rating_slots":                         ratingSlots,
+			"rating_raw_flags":                     ratingFlags,
+			"rating_raw_internal_flags":            ratingInternalFlags,
+			"rating_minimum_values":                ratingMinimumValues,
+			"rating_maximum_values":                ratingMaximumValues,
+			"rating_initial_values":                ratingInitialValues,
+			"rating_lock_types":                    ratingLockTypes,
+			"rating_lock_period_durations":         ratingLockPeriodDurations,
+			"rating_lock_period_hours":             ratingLockPeriodHours,
+			"rating_flag_modifiable":               datastore_constants.RatingFlagModifiable,
+			"rating_flag_round_minus":              datastore_constants.RatingFlagRoundMinus,
+			"rating_flag_disable_self_rating":      datastore_constants.RatingFlagDisableSelfRating,
+			"rating_internal_flag_use_range_min":   datastore_constants.RatingInternalFlagUseRangeMin,
+			"rating_internal_flag_use_range_max":   datastore_constants.RatingInternalFlagUseRangeMax,
 		}).Scan(&dataID)
 
 	if err != nil {
