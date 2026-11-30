@@ -3,6 +3,10 @@ linters:
   enable:
     - revive
   settings:
+    errcheck:
+      exclude-functions:
+        # We only ever use defered rollbacks which don't need these checks
+        - (github.com/jackc/pgx/v5.Tx).Rollback
     revive:
       severity: error
       rules:
