@@ -1,6 +1,8 @@
 package datastore
 
 import (
+	"time"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
@@ -20,44 +22,53 @@ func (commonProtocol *CommonProtocol) getMeta(err error, packet nex.PacketInterf
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
-	var metaInfo datastore_types.DataStoreMetaInfo
-	var accessPassword types.UInt64
-	var errCode *nex.Error
-
 	// * The persistence target is used whenever it has a slot, even if it has no ownerId
+	dataID := param.DataID
 	if param.PersistenceTarget.PersistenceSlotID != types.UInt16(datastore_constants.InvalidPersistenceSlotID) {
-		metaInfo, accessPassword, errCode = database.GetAccessObjectInfoByPersistenceTarget(manager.Database, param.PersistenceTarget)
-	} else if param.DataID != types.UInt64(datastore_constants.InvalidDataID) {
-		metaInfo, accessPassword, errCode = database.GetAccessObjectInfoByDataID(manager.Database, param.DataID)
-	} else {
-		// * If both the PersistenceTarget and DataID are not set, bail
-		errCode = nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		persistedObjectDataIDs, errCode := database.GetObjectDataIDsByPersistenceTargets(manager.Database, types.List[datastore_types.DataStorePersistenceTarget]{param.PersistenceTarget})
+		if errCode != nil {
+			return nil, errCode
+		}
+
+		dataID = persistedObjectDataIDs[0]
 	}
 
+	// * If both the PersistenceTarget and DataID are not set, or the slot is empty, bail
+	if dataID == types.UInt64(datastore_constants.InvalidDataID) {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+	}
+
+	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, types.List[types.UInt64]{dataID})
 	if errCode != nil {
 		return nil, errCode
+	}
+
+	objectInfo, ok := objectInfos[dataID]
+	if !ok || !objectInfo.Uploaded || !objectInfo.ExpireTime.Standard().After(time.Now().UTC()) {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+	}
+
+	if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.Status != datastore_constants.DataStatusPending && objectInfo.Status != datastore_constants.DataStatusRejected {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
 	}
 
 	var ownerFriendPIDs []uint64
-	if manager.GetUserFriendPIDsMulti != nil && metaInfo.OwnerID != connection.PID() && (metaInfo.Permission.Permission == datastore_constants.PermissionFriend || metaInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend) {
-		ownerFriendPIDs = manager.GetUserFriendPIDsMulti([]uint64{uint64(metaInfo.OwnerID)})[uint64(metaInfo.OwnerID)]
+	if manager.GetUserFriendPIDsMulti != nil && objectInfo.OwnerID != connection.PID() && (objectInfo.Permission.Permission == datastore_constants.PermissionFriend || objectInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend) {
+		ownerFriendPIDs = manager.GetUserFriendPIDsMulti([]uint64{uint64(objectInfo.OwnerID)})[uint64(objectInfo.OwnerID)]
 	}
 
-	errCode = manager.VerifyObjectAccessPermission(connection.PID(), metaInfo, accessPassword, param.AccessPassword, ownerFriendPIDs)
-	if errCode != nil {
-		return nil, errCode
-	}
-
-	pMetaInfo, errCode := database.GetObjectMetaInfoByDataIDWithResultOption(manager.Database, metaInfo.DataID, param.ResultOption)
+	errCode = manager.VerifyObjectAccessPermission(connection.PID(), objectInfo.MetaInfo(), objectInfo.AccessPassword, param.AccessPassword, ownerFriendPIDs)
 	if errCode != nil {
 		return nil, errCode
 	}
 
 	// TODO - Move this to VerifyObjectAccessPermission?
 	// * The owner of an object can always view their objects, but normal users cannot
-	if pMetaInfo.Status != datastore_constants.DataStatusNone && pMetaInfo.OwnerID != connection.PID() {
+	if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.OwnerID != connection.PID() {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
 	}
+
+	pMetaInfo := objectInfo.MetaInfoWithResultOption(param.ResultOption)
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
 
