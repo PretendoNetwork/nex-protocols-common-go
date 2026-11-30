@@ -76,24 +76,10 @@ func (commonProtocol *CommonProtocol) postMetaBinary(err error, packet nex.Packe
 			return nil, errCode
 		}
 
-		oldDataID, err := database.GetPerpetuatedObjectID(transaction, connection.PID(), slot)
-		if err != nil {
-			common_globals.Logger.Errorf("Error on persisting object: %s", err.Error())
-			return nil, err
-		}
-
-		if oldDataID != datastore_constants.InvalidDataID {
-			err := database.UnperpetuateObjectByDataID(transaction, oldDataID, param.PersistenceInitParam.DeleteLastObject)
-			if err != nil {
-				common_globals.Logger.Errorf("Error on unperpetuating object: %s", err.Error())
-				return nil, err
-			}
-		}
-
-		err = database.PerpetuateObject(transaction, connection.PID(), param.PersistenceInitParam.PersistenceSlotID, dataID)
-		if err != nil {
-			common_globals.Logger.Errorf("Error on perpetuating object: %s", err.Error())
-			return nil, err
+		errCode = database.PerpetuateObject(transaction, connection.PID(), slot, dataID, param.PersistenceInitParam.DeleteLastObject)
+		if errCode != nil {
+			common_globals.Logger.Errorf("Error on perpetuating object: %s", errCode.Error())
+			return nil, errCode
 		}
 	}
 

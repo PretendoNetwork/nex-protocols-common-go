@@ -102,17 +102,7 @@ func (commonProtocol *CommonProtocol) perpetuateObject(err error, packet nex.Pac
 		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "change_error")
 	}
 
-	// * If the same object is being put into the same slot, it has no "last object"
-	// * to delete
-	if oldDataID != datastore_constants.InvalidDataID && oldDataID != uint64(dataID) {
-		errCode := database.UnperpetuateObjectByDataID(transaction, oldDataID, deleteLastObject)
-		if errCode != nil {
-			common_globals.Logger.Errorf("Error on unperpetuating object: %s", errCode.Error())
-			return nil, errCode
-		}
-	}
-
-	errCode = database.PerpetuateObject(transaction, connection.PID(), persistenceSlotID, uint64(dataID))
+	errCode = database.PerpetuateObject(transaction, connection.PID(), persistenceSlotID, uint64(dataID), deleteLastObject)
 	if errCode != nil {
 		common_globals.Logger.Errorf("Error on perpetuating object: %s", errCode.Error())
 		return nil, errCode

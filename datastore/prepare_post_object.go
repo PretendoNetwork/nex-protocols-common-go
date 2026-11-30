@@ -33,8 +33,6 @@ func (commonProtocol *CommonProtocol) preparePostObject(err error, packet nex.Pa
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
-	// TODO - Add rollback for when error occurs
-
 	if param.Flag.HasFlag(datastore_constants.DataFlagNotUseFileServer) {
 		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "PreparePostObject cannot be used with DataFlagNotUseFileServer")
 	}
@@ -54,8 +52,13 @@ func (commonProtocol *CommonProtocol) preparePostObject(err error, packet nex.Pa
 		return nil, errCode
 	}
 
+	ratingDataIDs := make(types.List[types.UInt64], len(param.RatingInitParams))
+	for i := range ratingDataIDs {
+		ratingDataIDs[i] = types.UInt64(dataID)
+	}
+
 	// TODO - Should this be moved inside InsertObjectByPreparePostParam?
-	errCode = database.InsertObjectRatingSettings(transaction, dataID, param.RatingInitParams)
+	errCode = database.InsertObjectRatingSlotsByDataIDs(transaction, ratingDataIDs, param.RatingInitParams)
 	if errCode != nil {
 		common_globals.Logger.Errorf("Error on rating init: %s", errCode.Error())
 		return nil, errCode
@@ -70,24 +73,10 @@ func (commonProtocol *CommonProtocol) preparePostObject(err error, packet nex.Pa
 			return nil, errCode
 		}
 
-		oldDataID, err := database.GetPerpetuatedObjectID(transaction, connection.PID(), slot)
-		if err != nil {
-			common_globals.Logger.Errorf("Error on persisting object: %s", err.Error())
-			return nil, err
-		}
-
-		if oldDataID != datastore_constants.InvalidDataID {
-			err := database.UnperpetuateObjectByDataID(transaction, oldDataID, param.PersistenceInitParam.DeleteLastObject)
-			if err != nil {
-				common_globals.Logger.Errorf("Error on unperpetuating object: %s", err.Error())
-				return nil, err
-			}
-		}
-
-		err = database.PerpetuateObject(transaction, connection.PID(), param.PersistenceInitParam.PersistenceSlotID, dataID)
-		if err != nil {
-			common_globals.Logger.Errorf("Error on perpetuating object: %s", err.Error())
-			return nil, err
+		errCode = database.PerpetuateObject(transaction, connection.PID(), slot, dataID, param.PersistenceInitParam.DeleteLastObject)
+		if errCode != nil {
+			common_globals.Logger.Errorf("Error on perpetuating object: %s", errCode.Error())
+			return nil, errCode
 		}
 	}
 
