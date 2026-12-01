@@ -1,101 +1,85 @@
 package datastore
 
 import (
-	"fmt"
+	"context"
+	"time"
 
 	"github.com/PretendoNetwork/nex-go/v2"
+	"github.com/PretendoNetwork/nex-go/v2/types"
+	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore "github.com/PretendoNetwork/nex-protocols-go/v2/datastore"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
 )
 
 func (commonProtocol *CommonProtocol) completePostObject(err error, packet nex.PacketInterface, callID uint32, param datastore_types.DataStoreCompletePostParam) (*nex.RMCMessage, *nex.Error) {
-	if commonProtocol.minIOClient == nil {
-		common_globals.Logger.Warning("MinIOClient not defined")
-		return nil, nex.NewError(nex.ResultCodes.Core.NotImplemented, "change_error")
-	}
-
-	if commonProtocol.GetObjectInfoByDataID == nil {
-		common_globals.Logger.Warning("GetObjectInfoByDataID not defined")
-		return nil, nex.NewError(nex.ResultCodes.Core.NotImplemented, "change_error")
-	}
-
-	if commonProtocol.GetObjectOwnerByDataID == nil {
-		common_globals.Logger.Warning("GetObjectOwnerByDataID not defined")
-		return nil, nex.NewError(nex.ResultCodes.Core.NotImplemented, "change_error")
-	}
-
-	if commonProtocol.GetObjectSizeByDataID == nil {
-		common_globals.Logger.Warning("GetObjectSizeByDataID not defined")
-		return nil, nex.NewError(nex.ResultCodes.Core.NotImplemented, "change_error")
-	}
-
-	if commonProtocol.UpdateObjectUploadCompletedByDataID == nil {
-		common_globals.Logger.Warning("UpdateObjectUploadCompletedByDataID not defined")
-		return nil, nex.NewError(nex.ResultCodes.Core.NotImplemented, "change_error")
-	}
-
-	if commonProtocol.DeleteObjectByDataID == nil {
-		common_globals.Logger.Warning("DeleteObjectByDataID not defined")
-		return nil, nex.NewError(nex.ResultCodes.Core.NotImplemented, "change_error")
-	}
-
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
+	manager := commonProtocol.manager
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
-	// * If GetObjectInfoByDataID returns data then that means
-	// * the object has already been marked as uploaded. So do
-	// * nothing
-	_, errCode := commonProtocol.GetObjectInfoByDataID(param.DataID)
-	if errCode == nil {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
-	// * Only allow an objects owner to make this request
-	ownerPID, errCode := commonProtocol.GetObjectOwnerByDataID(param.DataID)
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
+	errCode := database.LockObjectsByDataIDs(transaction, types.List[types.UInt64]{param.DataID})
 	if errCode != nil {
 		return nil, errCode
 	}
 
-	if ownerPID != uint32(connection.PID()) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
+	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(transaction, types.List[types.UInt64]{param.DataID})
+	if errCode != nil {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, errCode.Message)
 	}
 
-	bucket := commonProtocol.S3Bucket
-	key := fmt.Sprintf("%s/%d.bin", commonProtocol.s3DataKeyBase, param.DataID)
+	objectInfo, ok := objectInfos[param.DataID]
+	if !ok {
+		// * Unlike CompletePostObjects, this method uses DataStore::Unknown
+		// * for objects which do not exist, rather than DataStore::NotFound
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "Object not found")
+	}
+
+	// * If 3 hours pass and the upload was not completed, object
+	// * is removed. Simulating this removal by just bailing
+	if time.Now().UTC().Sub(objectInfo.CreatedTime.Standard()) >= 3*time.Hour {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to complete object more than 3 hours after it was prepared")
+	}
+
+	if objectInfo.OwnerID != connection.PID() {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "Tried to complete another users object")
+	}
+
+	// * Cannot successfully complete an object more than once
+	if objectInfo.Uploaded && bool(param.IsSuccess) {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "Object has already been completed")
+	}
+
+	// * Note: The official servers do not seem to validate this against S3.
+	// *       Because of this, we do not either. But it might be something
+	// *       to add later if it becomes a problem
 
 	if param.IsSuccess {
-		objectSizeS3, err := commonProtocol.S3ObjectSize(bucket, key)
-		if err != nil {
-			common_globals.Logger.Error(err.Error())
-			return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
-		}
-
-		objectSizeDB, errCode := commonProtocol.GetObjectSizeByDataID(param.DataID)
-		if errCode != nil {
+		if errCode := database.MarkObjectsUploaded(transaction, types.List[types.UInt64]{param.DataID}); errCode != nil {
 			return nil, errCode
 		}
 
-		if objectSizeS3 != uint64(objectSizeDB) {
-			common_globals.Logger.Errorf("Object with DataID %d did not upload correctly! Mismatched sizes", param.DataID)
-			// TODO - Is this a good error?
-			return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		if errCode := database.SendPostNotifications(transaction, manager, objectInfos, connection.PID()); errCode != nil {
+			return nil, errCode
 		}
+	}
 
-		errCode = commonProtocol.UpdateObjectUploadCompletedByDataID(param.DataID, true)
-		if errCode != nil {
-			return nil, errCode
-		}
-	} else {
-		errCode := commonProtocol.DeleteObjectByDataID(param.DataID)
-		if errCode != nil {
-			return nil, errCode
-		}
+	if err := transaction.Commit(context.Background()); err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	rmcResponse := nex.NewRMCSuccess(endpoint, nil)
