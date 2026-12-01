@@ -17,6 +17,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// InsertObjectByPreparePostParam inserts a new object into the database
+// and initializes all of its settings
 func InsertObjectByPreparePostParam(database common_globals.Database, manager *common_globals.DataStoreManager, ownerPID types.PID, param datastore_types.DataStorePreparePostParam) (uint64, *nex.Error) {
 	// * Max size is 10MiB.
 	// * Does not seem to be a constant in DataStore, so just inline it for now?

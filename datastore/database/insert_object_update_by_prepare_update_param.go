@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// InsertObjectUpdateByPrepareUpdateParam creates a new pending object update
 func InsertObjectUpdateByPrepareUpdateParam(transaction common_globals.Database, preparer types.PID, updateParam datastore_types.DataStorePrepareUpdateParam, currentData datastore_types.DataStoreMetaInfo) (types.UInt32, *nex.Error) {
 	// * Unlike when creating an object, updating it has no size limit for some reason
 	var version types.UInt32

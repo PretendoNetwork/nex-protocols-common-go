@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// GetAccessObjectInfoAndVersionByPersistenceTarget returns all the information needed to check access
+// rights for the object (metadata, access password, and latest version number)
 func GetAccessObjectInfoAndVersionByPersistenceTarget(database common_globals.Database, persistenceTarget datastore_types.DataStorePersistenceTarget) (datastore_types.DataStoreMetaInfo, types.UInt64, uint32, *nex.Error) {
 	var metaInfo datastore_types.DataStoreMetaInfo
 	var accessPassword types.UInt64

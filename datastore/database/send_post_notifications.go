@@ -8,6 +8,8 @@ import (
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 )
 
+// SendPostNotifications sends update notifications to the objects recipients if
+// the object uses DATA_FLAG_USE_NOTIFICATION_ON_POST
 func SendPostNotifications(database common_globals.Database, manager *common_globals.DataStoreManager, objectInfos map[types.UInt64]database_types.DataStoreObjectAllInfoLatest, senderPID types.PID) *nex.Error {
 	return sendObjectNotifications(database, manager, objectInfos, datastore_constants.DataFlagUseNotificationOnPost, senderPID)
 }

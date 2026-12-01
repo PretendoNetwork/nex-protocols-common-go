@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// LockObjectsByDataIDs locks the objects until the transaction ends
 func LockObjectsByDataIDs(database common_globals.Database, dataIDs types.List[types.UInt64]) *nex.Error {
 	_, err := database.Exec(context.Background(), `
 		SELECT 1

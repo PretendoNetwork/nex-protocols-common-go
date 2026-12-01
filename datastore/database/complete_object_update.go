@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// CompleteObjectUpdate marks a pending object update as completed
 func CompleteObjectUpdate(database common_globals.Database, dataID types.UInt64, version types.UInt32) *nex.Error {
 	_, err := database.Exec(context.Background(), `
 		WITH completed AS (

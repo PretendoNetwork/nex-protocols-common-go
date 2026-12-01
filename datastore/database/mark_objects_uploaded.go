@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// MarkObjectsUploaded marks the initial version of each object as completed
 func MarkObjectsUploaded(database common_globals.Database, dataIDs types.List[types.UInt64]) *nex.Error {
 	dataIDs = slices.Clone(dataIDs)
 

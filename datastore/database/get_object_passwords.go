@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// GetObjectPasswords returns the access/update passwords of each object, along
+// with a result code determining if the password could be seen by the caller
 func GetObjectPasswords(database common_globals.Database, caller types.PID, dataIDs types.List[types.UInt64]) (types.List[datastore_types.DataStorePasswordInfo], types.List[types.QResult], *nex.Error) {
 	passwordInfos := types.NewList[datastore_types.DataStorePasswordInfo]()
 	results := types.NewList[types.QResult]()

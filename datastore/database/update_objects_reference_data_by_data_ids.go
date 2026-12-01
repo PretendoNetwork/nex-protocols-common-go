@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// UpdateObjectsReferenceDataByDataIDs increments the reference count for each object.
+// If an object is in the list multiple times, it is incremented each time
 func UpdateObjectsReferenceDataByDataIDs(database common_globals.Database, dataIDs types.List[types.UInt64]) *nex.Error {
 	if len(dataIDs) == 0 {
 		return nil

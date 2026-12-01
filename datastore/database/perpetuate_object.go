@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// PerpetuateObject puts an object into a users persistence slot
 func PerpetuateObject(database common_globals.Database, ownerPID types.PID, slot types.UInt16, dataID uint64, deleteLastObject types.Bool) *nex.Error {
 	_, err := database.Exec(context.Background(), `
 		WITH old_object AS (

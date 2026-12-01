@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// SendNotifications creates notifications for the objects recipients
 func SendNotifications(database common_globals.Database, manager *common_globals.DataStoreManager, recipientIDs map[types.UInt64]types.List[types.PID], senderPID types.PID) *nex.Error {
 	// * Flatten everything so Postgres can insert it all in one query
 	notificationDataIDs := types.NewList[types.UInt64]()

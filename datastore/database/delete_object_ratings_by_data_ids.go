@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// DeleteObjectRatingsByDataIDs resets every rating slot for each of the objects
 func DeleteObjectRatingsByDataIDs(database common_globals.Database, dataIDs types.List[types.UInt64]) *nex.Error {
 	if len(dataIDs) == 0 {
 		return nil

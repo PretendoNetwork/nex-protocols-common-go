@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// UpdateObjectsMetadataByModificationFlags updates each of the objects metadatas.
+// Only the fields set by modificationFlags are updated
 func UpdateObjectsMetadataByModificationFlags(database common_globals.Database, objectInfos map[types.UInt64]database_types.DataStoreObjectAllInfoLatest, modificationFlags map[types.UInt64]datastore_constants.ModificationFlag, now time.Time) *nex.Error {
 	if len(modificationFlags) == 0 {
 		return nil

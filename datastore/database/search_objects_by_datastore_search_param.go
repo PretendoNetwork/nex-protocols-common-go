@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// SearchObjectsByDataStoreSearchParam searches for objects matching the DataStoreSearchParam criteria
 func SearchObjectsByDataStoreSearchParam(database common_globals.Database, manager *common_globals.DataStoreManager, callerPID types.PID, param datastore_types.DataStoreSearchParam, totalCountEnabled bool) (datastore_types.DataStoreSearchResult, *nex.Error) {
 	pSearchResult := datastore_types.NewDataStoreSearchResult()
 

@@ -35,7 +35,7 @@ func (commonProtocol *CommonProtocol) touchObject(err error, packet nex.PacketIn
 		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
 	}
 
-	metaInfo, accessPassword, errCode := database.GetAccessObjectInfoByDataID(manager.Database, param.DataID)
+	metaInfo, accessPassword, _, errCode := database.GetAccessObjectInfoAndVersionByDataID(manager.Database, param.DataID)
 	if errCode != nil {
 		return nil, errCode
 	}

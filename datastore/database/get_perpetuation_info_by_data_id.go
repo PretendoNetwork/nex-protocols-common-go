@@ -10,6 +10,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// GetPerpetuationInfoByDataID returns the data about a users persistence slot when attempting
+// to persist the given object. Returns the given objects true owner, the current slot ID, and
+// the DataID of the object currently in the slot
 func GetPerpetuationInfoByDataID(database common_globals.Database, ownerPID types.PID, slot types.UInt16, dataID types.UInt64) (types.PID, uint16, uint64, *nex.Error) {
 	var objectOwnerPID types.PID
 	var currentSlotID uint16

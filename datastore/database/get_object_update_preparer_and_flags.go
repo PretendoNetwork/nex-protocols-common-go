@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// GetObjectUpdatePreparerAndFlags returns the user who prepared the object update for
+// the given version, along with the flags used. The object is locked until the transaction ends
 func GetObjectUpdatePreparerAndFlags(database common_globals.Database, dataID types.UInt64, version types.UInt32) (types.PID, datastore_constants.DataFlag, *nex.Error) {
 	var preparer types.PID
 	var flags datastore_constants.DataFlag

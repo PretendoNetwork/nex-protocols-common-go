@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// LockRatingSlotsByDataIDs locks all of the objects rating slots until the transaction ends
 func LockRatingSlotsByDataIDs(database common_globals.Database, dataIDs types.List[types.UInt64]) *nex.Error {
 	_, err := database.Exec(context.Background(), `
 		SELECT 1

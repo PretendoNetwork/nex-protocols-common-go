@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// DeleteObjectRatingsBySlot resets a single rating slot for the object
 func DeleteObjectRatingsBySlot(database common_globals.Database, dataID types.UInt64, slot types.UInt8) *nex.Error {
 	result, err := database.Exec(context.Background(), `
 		WITH

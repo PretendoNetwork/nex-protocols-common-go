@@ -11,6 +11,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// GetObjectDataIDsByPersistenceTargets returns the DataID of the object in
+// each persistence slot. InvalidDataID is used for empty/invalid slots, and
+// for slots whose object was deleted
 func GetObjectDataIDsByPersistenceTargets(database common_globals.Database, persistenceTargets types.List[datastore_types.DataStorePersistenceTarget]) (types.List[types.UInt64], *nex.Error) {
 	dataIDs := types.NewList[types.UInt64]()
 
@@ -27,9 +30,10 @@ func GetObjectDataIDsByPersistenceTargets(database common_globals.Database, pers
 	}
 
 	rows, err := database.Query(context.Background(), `
-		SELECT COALESCE(s.data_id, @invalid_data_id)
+		SELECT COALESCE(o.data_id, @invalid_data_id)
 		FROM unnest(@owner_ids::numeric[], @slots::int[]) WITH ORDINALITY AS target(owner_id, slot, position)
 		LEFT JOIN datastore.persistence_slots s ON s.pid = target.owner_id AND s.slot = target.slot
+		LEFT JOIN datastore.objects o ON o.data_id = s.data_id AND o.deleted = false
 		ORDER BY target.position
 	`, pgx.StrictNamedArgs{
 		"owner_ids":       ownerIDs,

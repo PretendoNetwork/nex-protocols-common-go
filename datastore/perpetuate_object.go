@@ -9,6 +9,7 @@ import (
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore "github.com/PretendoNetwork/nex-protocols-go/v2/datastore"
 	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
+	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
 )
 
 func (commonProtocol *CommonProtocol) perpetuateObject(err error, packet nex.PacketInterface, callID uint32, persistenceSlotID types.UInt16, dataID types.UInt64, deleteLastObject types.Bool) (*nex.RMCMessage, *nex.Error) {
@@ -50,12 +51,16 @@ func (commonProtocol *CommonProtocol) perpetuateObject(err error, packet nex.Pac
 	// * Trying to use InvalidDataID on an empty slot does nothing, but
 	// * a slot with an object already in it does error for some reason
 	if dataID == types.UInt64(datastore_constants.InvalidDataID) {
-		oldDataID, errCode := database.GetPerpetuatedObjectID(transaction, connection.PID(), persistenceSlotID)
+		persistenceTarget := datastore_types.NewDataStorePersistenceTarget()
+		persistenceTarget.OwnerID = connection.PID()
+		persistenceTarget.PersistenceSlotID = persistenceSlotID
+
+		oldDataIDs, errCode := database.GetObjectDataIDsByPersistenceTargets(transaction, types.List[datastore_types.DataStorePersistenceTarget]{persistenceTarget})
 		if errCode != nil {
 			return nil, errCode
 		}
 
-		if oldDataID != datastore_constants.InvalidDataID {
+		if oldDataIDs[0] != types.UInt64(datastore_constants.InvalidDataID) {
 			return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
 		}
 

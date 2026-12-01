@@ -10,6 +10,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// GetUpdateObjectInfoByDataID returns all the information needed to check update
+// rights for the object (metadata and update password).
+// The object is locked until the transaction ends
 func GetUpdateObjectInfoByDataID(database common_globals.Database, dataID types.UInt64) (datastore_types.DataStoreMetaInfo, types.UInt64, *nex.Error) {
 	var metaInfo datastore_types.DataStoreMetaInfo
 	var updatePassword types.UInt64

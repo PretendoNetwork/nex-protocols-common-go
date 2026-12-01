@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// UpdateObjectLockAndReferenceDataByDataID updates the objects read-lock ID
+// and increments the objects reference count
 func UpdateObjectLockAndReferenceDataByDataID(database common_globals.Database, dataID types.UInt64, lockID types.UInt32) *nex.Error {
 	// * Objects that dont use DATA_FLAG_USE_READ_LOCK ignore lock IDs. Objects with
 	// * DATA_FLAG_USE_READ_LOCK either get read-locked with the new ID, or have the

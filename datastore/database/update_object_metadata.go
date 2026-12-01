@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// UpdateObjectMetadata updates the objects metadata
 func UpdateObjectMetadata(database common_globals.Database, manager *common_globals.DataStoreManager, currentData datastore_types.DataStoreMetaInfo, newData datastore_types.DataStoreChangeMetaParam) *nex.Error {
 	if errCode := ValidateChangeMetaParam(manager, currentData, newData); errCode != nil {
 		return errCode

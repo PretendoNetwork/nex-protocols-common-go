@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// DeleteObjectsByDataIDs marks the given objects as deleted
 func DeleteObjectsByDataIDs(database common_globals.Database, dataIDs types.List[types.UInt64]) *nex.Error {
 	if len(dataIDs) == 0 {
 		return nil

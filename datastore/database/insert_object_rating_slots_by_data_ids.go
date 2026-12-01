@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// InsertObjectRatingSlotsByDataIDs inserts a rating slot for each of the objects.
+// dataIDs and ratingInitParams are pairs (ratingInitParams[0] goes to dataIDs[0])
 func InsertObjectRatingSlotsByDataIDs(database common_globals.Database, dataIDs types.List[types.UInt64], ratingInitParams types.List[datastore_types.DataStoreRatingInitParamWithSlot]) *nex.Error {
 	if len(dataIDs) == 0 {
 		return nil

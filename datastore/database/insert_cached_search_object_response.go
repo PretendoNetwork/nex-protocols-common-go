@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// InsertCachedSearchObjectResponse clears an existing SearchObject cache and replaces it
+// with the given cache for the user
 func InsertCachedSearchObjectResponse(database common_globals.Database, manager *common_globals.DataStoreManager, pid types.PID, cacheKey []byte, response []byte) *nex.Error {
 	// * Cache forced disabled, even if the client wants to use it
 	if manager.SearchCacheLifetime <= 0 {

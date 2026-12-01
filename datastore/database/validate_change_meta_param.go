@@ -13,6 +13,7 @@ import (
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
 )
 
+// ValidateChangeMetaParam ensures the DataStoreChangeMetaParam is valid for the DataStoreMetaInfo
 func ValidateChangeMetaParam(manager *common_globals.DataStoreManager, currentData datastore_types.DataStoreMetaInfo, newData datastore_types.DataStoreChangeMetaParam) *nex.Error {
 	// * Do nothing if nothing to update, besides the comparison
 	if newData.ModifiesFlag == datastore_constants.ModificationFlagNone {

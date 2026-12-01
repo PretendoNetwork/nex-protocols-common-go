@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// LockRatingSlotsByDataStoreRatingTargets locks all of the objects rating slots until the transaction ends
 func LockRatingSlotsByDataStoreRatingTargets(database common_globals.Database, targets types.List[datastore_types.DataStoreRatingTarget]) *nex.Error {
 	dataIDs := make([]types.UInt64, 0, len(targets))
 	slots := make([]types.UInt8, 0, len(targets))

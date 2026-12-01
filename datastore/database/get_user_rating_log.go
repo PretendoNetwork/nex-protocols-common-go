@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// GetUserRatingLog returns a users rating log for the given slot on the given object
 func GetUserRatingLog(database common_globals.Database, dataID types.UInt64, slot types.UInt8, pid types.PID) (datastore_types.DataStoreRatingLog, *nex.Error) {
 	var ratingLog datastore_types.DataStoreRatingLog
 	var ratingValue pgtype.Int8

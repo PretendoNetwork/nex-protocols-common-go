@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// GetDataStoreObjectsAllInfoLatest returns all metadata, including internal, for the
+// latest version of the objects
 func GetDataStoreObjectsAllInfoLatest(database common_globals.Database, dataIDs types.List[types.UInt64]) (map[types.UInt64]database_types.DataStoreObjectAllInfoLatest, *nex.Error) {
 	objectInfos := make(map[types.UInt64]database_types.DataStoreObjectAllInfoLatest, len(dataIDs))
 

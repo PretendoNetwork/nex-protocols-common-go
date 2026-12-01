@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// GetCachedSearchObjectResponse returns a cached SearchObject response for the user, if
+// a response is cached. Returns nil if no results are cached
 func GetCachedSearchObjectResponse(database common_globals.Database, pid types.PID, cacheKey []byte) ([]byte, *nex.Error) {
 	var response []byte
 

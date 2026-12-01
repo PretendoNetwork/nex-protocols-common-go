@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// GetNewArrivedNotifications returns a users unread object notifications. Calling this
+// will also mark notifications <= param.LastNotificationID as read
 func GetNewArrivedNotifications(database common_globals.Database, recipientID types.PID, param datastore_types.DataStoreGetNewArrivedNotificationsParam) (types.List[datastore_types.DataStoreNotification], types.Bool, *nex.Error) {
 	// * First we mark all unread notifications as read
 	_, err := database.Exec(context.Background(), `UPDATE datastore.notifications SET read = true, read_date = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') WHERE recipient_id = @recipient_id AND id <= @last_notification_id AND read IS NOT TRUE`, pgx.StrictNamedArgs{

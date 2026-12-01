@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// UnperpetuateObjectByPersistenceSlot clears the users given persistence slot
 func UnperpetuateObjectByPersistenceSlot(database common_globals.Database, ownerPID types.PID, slot types.UInt16, deleteObject types.Bool) *nex.Error {
 	result, err := database.Exec(context.Background(), `
 		WITH old_object AS (

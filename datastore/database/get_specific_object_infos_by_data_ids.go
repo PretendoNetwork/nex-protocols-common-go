@@ -14,6 +14,10 @@ import (
 // * access permissions, expiration, etc. so we need a dedicated function.
 // * Only populates what those RMCs needs since it's bespoke
 
+// GetSpecificObjectInfosByDataIDs returns the metadata for the latest versions of each object
+// as used by GetSpecificMeta(V1). Exists because GetSpecificMeta(V1) ignores stuff like deletion
+// state, access permissions, expiration, etc. so we need a dedicated function. Only populates
+// what those RMCs needs since it's bespoke
 func GetSpecificObjectInfosByDataIDs(database common_globals.Database, dataIDs types.List[types.UInt64]) ([]database_types.DataStoreObjectAllInfoLatest, *nex.Error) {
 	objectInfos := make([]database_types.DataStoreObjectAllInfoLatest, 0, len(dataIDs))
 

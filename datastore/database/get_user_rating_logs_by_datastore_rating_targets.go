@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// GetUserRatingLogsByDataStoreRatingTargets returns all the target rating logs
+// for the given user
 func GetUserRatingLogsByDataStoreRatingTargets(database common_globals.Database, targets types.List[datastore_types.DataStoreRatingTarget], pid types.PID) (map[types.UInt64]map[types.UInt8]datastore_types.DataStoreRatingLog, *nex.Error) {
 	ratingLogs := make(map[types.UInt64]map[types.UInt8]datastore_types.DataStoreRatingLog)
 	dataIDs := make([]types.UInt64, 0, len(targets))

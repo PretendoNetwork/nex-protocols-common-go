@@ -14,6 +14,7 @@ import (
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
 )
 
+// CommonProtocol represents the common DataStoreProtocol implementation
 type CommonProtocol struct {
 	endpoint                     nex.EndpointInterface
 	protocol                     datastore.Interface

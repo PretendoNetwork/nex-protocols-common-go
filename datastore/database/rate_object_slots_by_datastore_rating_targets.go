@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// RateObjectSlotsByDataStoreRatingTargets rates the given slots with the given values
 func RateObjectSlotsByDataStoreRatingTargets(database common_globals.Database, pid types.PID, targets types.List[datastore_types.DataStoreRatingTarget], ratingInfos types.List[datastore_types.DataStoreRatingInfo], ratingLogs types.List[datastore_types.DataStoreRatingLog]) *nex.Error {
 	if len(targets) == 0 {
 		return nil
