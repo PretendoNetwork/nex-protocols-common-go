@@ -13,7 +13,7 @@ import (
 func (commonProtocol *CommonProtocol) getPersistenceInfo(err error, packet nex.PacketInterface, callID uint32, ownerID types.PID, persistenceSlotID types.UInt16) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -25,7 +25,7 @@ func (commonProtocol *CommonProtocol) getPersistenceInfo(err error, packet nex.P
 	}
 
 	if persistenceSlotID >= types.UInt16(datastore_constants.NumPersistenceSlot) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Invalid persistence slot ID")
 	}
 
 	// * Why Nintendo didn't just use this directly, we may never know
@@ -51,7 +51,7 @@ func (commonProtocol *CommonProtocol) getPersistenceInfo(err error, packet nex.P
 
 	// * The owner of an object can always view their objects, but normal users cannot
 	if metaInfo.Status != datastore_constants.DataStatusNone && metaInfo.OwnerID != connection.PID() {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "Object is under review")
 	}
 
 	pPersistenceInfo := datastore_types.NewDataStorePersistenceInfo()

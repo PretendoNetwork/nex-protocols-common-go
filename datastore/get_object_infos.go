@@ -17,11 +17,11 @@ import (
 func (commonProtocol *CommonProtocol) getObjectInfos(err error, packet nex.PacketInterface, callID uint32, dataIDs types.List[types.UInt64]) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	if len(dataIDs) > datastore_constants.BatchProcessingCapacity {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "Tried to get more than BATCH_PROCESSING_CAPACITY objects infos")
 	}
 
 	manager := commonProtocol.manager

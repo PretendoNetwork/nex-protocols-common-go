@@ -14,7 +14,7 @@ import (
 func (commonProtocol *CommonProtocol) deleteObject(err error, packet nex.PacketInterface, callID uint32, param datastore_types.DataStoreDeleteParam) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -41,7 +41,7 @@ func (commonProtocol *CommonProtocol) deleteObject(err error, packet nex.PacketI
 	// * https://nintendo.wiki/wiki/Nintendo_Network/NEX/Protocols/DataStoreProtocol#Object_Data_ID
 	if metaInfo.DataID < 1000000 {
 		// * Unsure if this is the correct error, but it feels right
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "Tried to delete a system object")
 	}
 
 	var ownerFriendPIDs []uint64

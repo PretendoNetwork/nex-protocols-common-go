@@ -16,11 +16,11 @@ import (
 func (commonProtocol *CommonProtocol) completePostObjects(err error, packet nex.PacketInterface, callID uint32, dataIDs types.List[types.UInt64]) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	if len(dataIDs) > datastore_constants.BatchProcessingCapacity {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "Tried to complete more than BATCH_PROCESSING_CAPACITY objects")
 	}
 
 	manager := commonProtocol.manager
@@ -54,21 +54,21 @@ func (commonProtocol *CommonProtocol) completePostObjects(err error, packet nex.
 	for _, dataID := range dataIDs {
 		objectInfo, ok := objectInfos[dataID]
 		if !ok {
-			return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+			return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Object not found")
 		}
 
 		// * If 3 hours pass and the upload was not completed, object
 		// * is removed. Simulating this removal by just bailing
 		if time.Now().UTC().Sub(objectInfo.CreatedTime.Standard()) >= 3*time.Hour {
-			return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+			return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to complete object more than 3 hours after it was prepared")
 		}
 
 		if objectInfo.OwnerID != connection.PID() {
-			return nil, nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
+			return nil, nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "Tried to complete another users object")
 		}
 
 		if objectInfo.Uploaded || slices.Contains(seenIDs, dataID) {
-			return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "change_error")
+			return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "Object has already been completed, or was given more than once")
 		}
 
 		seenIDs = append(seenIDs, dataID)

@@ -27,7 +27,7 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 	}
 
 	if utf8.RuneCountInString(string(param.Name)) > datastore_constants.MaxNameLength {
-		return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with a name which is too long")
+		return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with a name longer than MAX_NAME_LENGTH")
 	}
 
 	if param.DataType == types.UInt16(datastore_constants.InvalidDataType) {
@@ -35,7 +35,7 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 	}
 
 	if len(param.MetaBinary) > datastore_constants.MaxMetaBinSize {
-		return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with a MetaBinary which is too long")
+		return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with a MetaBinary larger than MAX_META_BIN_SIZE")
 	}
 
 	if param.Permission.Permission > datastore_constants.PermissionSpecifiedFriend {
@@ -45,7 +45,7 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 	// TODO - Pokemon Bank does not validate this, was this added in a later NEX version? Keeping this around just in case, makes no sense to have this constant and not use it?
 	/*
 		if len(param.Permission.RecipientIDs) > datastore_constants.DatastorePermissionRecipientIDsMax {
-			return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with too many access recipient IDs")
+			return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with more than DATASTORE_PERMISSION_RECIPIENT_IDS_MAX access recipient IDs")
 		}
 	*/
 
@@ -60,7 +60,7 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 	// TODO - Pokemon Bank does not validate this, was this added in a later NEX version? Keeping this around just in case, makes no sense to have this constant and not use it?
 	/*
 		if len(param.DelPermission.RecipientIDs) > datastore_constants.DatastorePermissionRecipientIDsMax {
-			return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with too many update recipient IDs")
+			return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with more than DATASTORE_PERMISSION_RECIPIENT_IDS_MAX update recipient IDs")
 		}
 	*/
 
@@ -69,13 +69,13 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 	}
 
 	if len(param.Tags) > int(datastore_constants.NumTagSlot) {
-		return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with too many tags")
+		return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with more than NUM_TAG_SLOT tags")
 	}
 
 	seenTags := make([]string, 0)
 	for _, tag := range param.Tags {
 		if utf8.RuneCountInString(string(tag)) > datastore_constants.MaxTagLength {
-			return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with a tag which is too long")
+			return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with a tag longer than MAX_TAG_LENGTH")
 		}
 
 		if strings.ContainsFunc(string(tag), unicode.IsControl) {
@@ -96,7 +96,7 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 	}
 
 	if len(param.RatingInitParams) > int(datastore_constants.NumRatingSlot) {
-		return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with too many RatingInitParams")
+		return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with more than NUM_RATING_SLOT RatingInitParams")
 	}
 
 	seenRatingSlots := make([]int8, 0)
@@ -117,7 +117,7 @@ func InsertObjectByPreparePostParam(database common_globals.Database, manager *c
 	// * "invalid", this actually indicates that the object does not use persistence
 	if param.PersistenceInitParam.PersistenceSlotID > types.UInt16(datastore_constants.NumPersistenceSlot-1) &&
 		param.PersistenceInitParam.PersistenceSlotID != types.UInt16(datastore_constants.InvalidPersistenceSlotID) {
-		return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with too many RatingInitParams")
+		return 0, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload object with an invalid persistence slot ID")
 	}
 
 	if err := manager.ValidateExtraData(param.ExtraData); err != nil {

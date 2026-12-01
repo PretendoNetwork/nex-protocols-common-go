@@ -2,6 +2,7 @@ package datastore
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"slices"
 	"time"
@@ -18,7 +19,7 @@ import (
 func (commonProtocol *CommonProtocol) rateObjectsWithPosting(err error, packet nex.PacketInterface, callID uint32, targets types.List[datastore_types.DataStoreRatingTarget], rateParams types.List[datastore_types.DataStoreRateObjectParam], postParams types.List[datastore_types.DataStorePreparePostParam], transactional types.Bool, fetchRatings types.Bool) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -27,25 +28,25 @@ func (commonProtocol *CommonProtocol) rateObjectsWithPosting(err error, packet n
 
 	// * Reusing this constant. Name doesn't make sense but it's the same value so w/e
 	if len(targets) > datastore_constants.BatchProcessingCapacityPostObject {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "Tried to rate more than BATCH_PROCESSING_CAPACITY_POST_OBJECT objects")
 	}
 
 	if len(rateParams) > datastore_constants.BatchProcessingCapacityPostObject {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "Tried to rate with more than BATCH_PROCESSING_CAPACITY_POST_OBJECT rate params")
 	}
 
 	if len(postParams) > datastore_constants.BatchProcessingCapacityPostObject {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "Tried to rate with more than BATCH_PROCESSING_CAPACITY_POST_OBJECT post params")
 	}
 
 	// * Sending 1 param is supported, all targets will get the same value applied to them.
 	// * Otherwise, params and targets need to have the same number of elements
 	if len(rateParams) != 1 && len(rateParams) != len(targets) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to rate with a rate param count which is not 1 or the target count")
 	}
 
 	if len(postParams) != 1 && len(postParams) != len(targets) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to rate with a post param count which is not 1 or the target count")
 	}
 
 	transaction, err := manager.BeginTransaction()
@@ -105,10 +106,10 @@ func (commonProtocol *CommonProtocol) rateObjectsWithPosting(err error, packet n
 	pResults := types.NewList[types.QResult]()
 	invalidRatingInfo := datastore_types.NewDataStoreRatingInfo() // * Quick hack to get a zeroed struct
 
+	var batchError *nex.Error
+
 	for i, target := range targets {
-		// * Checking the previous target for errors was just a simpler refactor.
-		// * The final target error is checked after the loop because lazy
-		if bool(transactional) && i > 0 && pResults[i-1].IsError() {
+		if bool(transactional) && batchError != nil {
 			break
 		}
 
@@ -128,46 +129,53 @@ func (commonProtocol *CommonProtocol) rateObjectsWithPosting(err error, packet n
 
 		if target.DataID == types.UInt64(datastore_constants.InvalidDataID) {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to rate object using INVALID_DATAID")
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		if target.Slot >= types.UInt8(datastore_constants.NumRatingSlot) {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.InvalidArgument))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, fmt.Sprintf("Tried to rate object %d with invalid rating slot %d", target.DataID, target.Slot))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		objectInfo, ok := objectInfos[target.DataID]
 		if !ok {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.NotFound, fmt.Sprintf("Object %d not found", target.DataID))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		if !objectInfo.Uploaded || !objectInfo.ExpireTime.Standard().After(now) {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.NotFound, fmt.Sprintf("Object %d not uploaded or expired", target.DataID))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.Status != datastore_constants.DataStatusPending && objectInfo.Status != datastore_constants.DataStatusRejected {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.NotFound, fmt.Sprintf("Object %d has an unknown status", target.DataID))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		errCode := manager.VerifyObjectAccessPermission(connection.PID(), objectInfo.MetaInfo(), objectInfo.AccessPassword, rateParam.AccessPassword, ownerFriendPIDs[uint64(objectInfo.OwnerID)])
 		if errCode != nil {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
+			batchError = nex.NewError(errCode.ResultCode, fmt.Sprintf("Object %d: %s", target.DataID, errCode.Message))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		// * The owner of an object can always view their objects, but normal users cannot
 		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.OwnerID != connection.PID() {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.UnderReviewing))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, fmt.Sprintf("Object %d is under review", target.DataID))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
@@ -187,7 +195,8 @@ func (commonProtocol *CommonProtocol) rateObjectsWithPosting(err error, packet n
 				errCode := database.ValidateRatingInitParam(ratingInitParam)
 				if errCode != nil {
 					pRatings = append(pRatings, invalidRatingInfo)
-					pResults = append(pResults, types.NewQResult(errCode.ResultCode))
+					batchError = nex.NewError(errCode.ResultCode, fmt.Sprintf("Object %d rating slot %d: %s", target.DataID, target.Slot, errCode.Message))
+					pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 					continue
 				}
 
@@ -209,7 +218,8 @@ func (commonProtocol *CommonProtocol) rateObjectsWithPosting(err error, packet n
 
 		if ratingIndex == -1 {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.InvalidArgument))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, fmt.Sprintf("Object %d has no rating slot %d", target.DataID, target.Slot))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
@@ -222,12 +232,13 @@ func (commonProtocol *CommonProtocol) rateObjectsWithPosting(err error, packet n
 		// TODO - Move these unknown flags to nex-protocols-go
 
 		if ratingSettings.Flag.HasFlag(0x01) {
-			return nil, nex.NewError(nex.ResultCodes.PythonCore.Exception, "change_error")
+			return nil, nex.NewError(nex.ResultCodes.PythonCore.Exception, "Rating slot uses flag 0x01")
 		}
 
 		if ratingSettings.Flag.HasFlag(0x02) || ratingSettings.Flag.HasFlag(0x20) {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.InvalidArgument))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, fmt.Sprintf("Object %d rating slot %d uses flag 0x02 or 0x20", target.DataID, target.Slot))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
@@ -242,26 +253,30 @@ func (commonProtocol *CommonProtocol) rateObjectsWithPosting(err error, packet n
 
 		if useMinimum && value < ratingSettings.RangeMin {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.InvalidArgument))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, fmt.Sprintf("Rating value %d is below the minimum of object %d rating slot %d", value, target.DataID, target.Slot))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		if useMaximum && value > ratingSettings.RangeMax {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.InvalidArgument))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, fmt.Sprintf("Rating value %d is above the maximum of object %d rating slot %d", value, target.DataID, target.Slot))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		if disableSelfRating && objectInfo.OwnerID == connection.PID() {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.OperationNotAllowed))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, fmt.Sprintf("Tried to rate own object %d on rating slot %d with self rating disabled", target.DataID, target.Slot))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		ratingLog := ratingLogs[target.DataID][target.Slot]
 		if ratingSettings.LockType != datastore_constants.RatingLockNone && !ratingLog.LockExpirationTime.IsNever() && time.Now().UTC().Before(ratingLog.LockExpirationTime.Standard()) {
 			pRatings = append(pRatings, invalidRatingInfo)
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.OperationNotAllowed))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, fmt.Sprintf("Object %d rating slot %d is locked for the caller", target.DataID, target.Slot))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
@@ -320,8 +335,8 @@ func (commonProtocol *CommonProtocol) rateObjectsWithPosting(err error, packet n
 	}
 
 	// * NOW we check the latest targets error
-	if bool(transactional) && len(pResults) != 0 && pResults[len(pResults)-1].IsError() {
-		return nil, nex.NewError(uint32(pResults[len(pResults)-1]), "change_error")
+	if bool(transactional) && batchError != nil {
+		return nil, batchError
 	}
 
 	errCode = database.InsertObjectRatingSlotsByDataIDs(transaction, initializedDataIDs, initializedSlots)

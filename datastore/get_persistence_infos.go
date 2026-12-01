@@ -16,7 +16,7 @@ import (
 func (commonProtocol *CommonProtocol) getPersistenceInfos(err error, packet nex.PacketInterface, callID uint32, ownerID types.PID, persistenceSlotIDs types.List[types.UInt16]) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -35,7 +35,7 @@ func (commonProtocol *CommonProtocol) getPersistenceInfos(err error, packet nex.
 
 	for _, persistenceSlotID := range persistenceSlotIDs {
 		if persistenceSlotID >= types.UInt16(datastore_constants.NumPersistenceSlot) {
-			return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+			return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Invalid persistence slot ID")
 		}
 	}
 

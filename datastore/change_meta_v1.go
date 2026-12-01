@@ -15,11 +15,11 @@ import (
 func (commonProtocol *CommonProtocol) changeMetaV1(err error, packet nex.PacketInterface, callID uint32, param datastore_types.DataStoreChangeMetaParamV1) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	if common_globals.HasSurrogatePair(param.Name) || common_globals.HasSurrogatePair(param.Tags...) {
-		return nil, nex.NewError(nex.ResultCodes.PythonCore.ConversionError, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.PythonCore.ConversionError, "Tried to update object with a name or tag containing a surrogate pair")
 	}
 
 	manager := commonProtocol.manager
@@ -27,7 +27,7 @@ func (commonProtocol *CommonProtocol) changeMetaV1(err error, packet nex.PacketI
 	endpoint := connection.Endpoint()
 
 	if param.DataID == types.UInt64(datastore_constants.InvalidDataID) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to update object using INVALID_DATAID")
 	}
 
 	transaction, err := manager.BeginTransaction()
@@ -50,7 +50,7 @@ func (commonProtocol *CommonProtocol) changeMetaV1(err error, packet nex.PacketI
 	// * https://nintendo.wiki/wiki/Nintendo_Network/NEX/Protocols/DataStoreProtocol#Object_Data_ID
 	if metaInfo.DataID < 1000000 {
 		// * Unsure if this is the correct error, but it feels right
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "Tried to update a system object")
 	}
 
 	var ownerFriendPIDs []uint64
@@ -65,7 +65,7 @@ func (commonProtocol *CommonProtocol) changeMetaV1(err error, packet nex.PacketI
 
 	// * If the object is pending or rejected, only the owner can interact with it
 	if metaInfo.OwnerID != connection.PID() && (metaInfo.Status == datastore_constants.DataStatusPending || metaInfo.Status == datastore_constants.DataStatusRejected) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "Object is under review")
 	}
 
 	errCode = database.UpdateObjectMetadataV1(transaction, metaInfo, param)

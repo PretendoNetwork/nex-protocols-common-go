@@ -31,7 +31,7 @@ func ValidateChangeMetaParam(manager *common_globals.DataStoreManager, currentDa
 
 	if modifyName {
 		if utf8.RuneCountInString(string(newData.Name)) > datastore_constants.MaxNameLength {
-			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with a name which is too long")
+			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with a name longer than MAX_NAME_LENGTH")
 		}
 	}
 
@@ -43,7 +43,7 @@ func ValidateChangeMetaParam(manager *common_globals.DataStoreManager, currentDa
 		// TODO - Pokemon Bank does not validate this, was this added in a later NEX version? Keeping this around just in case, makes no sense to have this constant and not use it?
 		/*
 			if len(newData.Permission.RecipientIDs) > datastore_constants.DatastorePermissionRecipientIDsMax {
-				return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with too many access recipient IDs")
+				return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with more than DATASTORE_PERMISSION_RECIPIENT_IDS_MAX access recipient IDs")
 			}
 		*/
 
@@ -60,7 +60,7 @@ func ValidateChangeMetaParam(manager *common_globals.DataStoreManager, currentDa
 		// TODO - Pokemon Bank does not validate this, was this added in a later NEX version? Keeping this around just in case, makes no sense to have this constant and not use it?
 		/*
 			if len(newData.DelPermission.RecipientIDs) > datastore_constants.DatastorePermissionRecipientIDsMax {
-				return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with too many update recipient IDs")
+				return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with more than DATASTORE_PERMISSION_RECIPIENT_IDS_MAX update recipient IDs")
 			}
 		*/
 
@@ -79,19 +79,19 @@ func ValidateChangeMetaParam(manager *common_globals.DataStoreManager, currentDa
 
 	if modifyMetaBinary {
 		if len(newData.MetaBinary) > datastore_constants.MaxMetaBinSize {
-			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with a MetaBinary which is too long")
+			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with a MetaBinary larger than MAX_META_BIN_SIZE")
 		}
 	}
 
 	if modifyTags {
 		if len(newData.Tags) > int(datastore_constants.NumTagSlot) {
-			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with too many tags")
+			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with more than NUM_TAG_SLOT tags")
 		}
 
 		seenTags := make([]string, 0)
 		for _, tag := range newData.Tags {
 			if utf8.RuneCountInString(string(tag)) > datastore_constants.MaxTagLength {
-				return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with a tag which is too long")
+				return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with a tag longer than MAX_TAG_LENGTH")
 			}
 
 			if strings.ContainsFunc(string(tag), unicode.IsControl) {
@@ -117,7 +117,7 @@ func ValidateChangeMetaParam(manager *common_globals.DataStoreManager, currentDa
 		// * Servers accept them, but no client (not even the owner) can
 		// * ever interact with the objects again when set
 		if newData.Status > datastore_constants.DataStatusRejected {
-			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+			return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to update object with an unknown status")
 		}
 
 		// * Unofficial behaviour, but I see no reason to implement
@@ -125,7 +125,7 @@ func ValidateChangeMetaParam(manager *common_globals.DataStoreManager, currentDa
 		// * to be updated would mean owners could bypass review checks
 		// * by setting the status to DataStatusNone
 		if !manager.AllowUnsafeObjectStatusUpdates && currentData.Status != datastore_constants.DataStatusNone {
-			return nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+			return nex.NewError(nex.ResultCodes.DataStore.Unknown, "Tried to update the status of an object which is not DataStatusNone")
 		}
 	}
 

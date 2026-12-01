@@ -15,7 +15,7 @@ import (
 func (commonProtocol *CommonProtocol) getMeta(err error, packet nex.PacketInterface, callID uint32, param datastore_types.DataStoreGetMetaParam) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -33,9 +33,8 @@ func (commonProtocol *CommonProtocol) getMeta(err error, packet nex.PacketInterf
 		dataID = persistedObjectDataIDs[0]
 	}
 
-	// * If both the PersistenceTarget and DataID are not set, or the slot is empty, bail
 	if dataID == types.UInt64(datastore_constants.InvalidDataID) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to get meta using INVALID_DATAID, or of an empty persistence slot")
 	}
 
 	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, types.List[types.UInt64]{dataID})
@@ -45,11 +44,11 @@ func (commonProtocol *CommonProtocol) getMeta(err error, packet nex.PacketInterf
 
 	objectInfo, ok := objectInfos[dataID]
 	if !ok || !objectInfo.Uploaded || !objectInfo.ExpireTime.Standard().After(time.Now().UTC()) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Object not found, not uploaded, or expired")
 	}
 
 	if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.Status != datastore_constants.DataStatusPending && objectInfo.Status != datastore_constants.DataStatusRejected {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Object has an unknown status")
 	}
 
 	var ownerFriendPIDs []uint64
@@ -65,7 +64,7 @@ func (commonProtocol *CommonProtocol) getMeta(err error, packet nex.PacketInterf
 	// TODO - Move this to VerifyObjectAccessPermission?
 	// * The owner of an object can always view their objects, but normal users cannot
 	if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.OwnerID != connection.PID() {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "Object is under review")
 	}
 
 	pMetaInfo := objectInfo.MetaInfoWithResultOption(param.ResultOption)

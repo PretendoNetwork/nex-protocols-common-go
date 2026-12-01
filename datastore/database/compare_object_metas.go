@@ -1,6 +1,7 @@
 package database
 
 import (
+	"bytes"
 	"slices"
 
 	"github.com/PretendoNetwork/nex-go/v2"
@@ -31,24 +32,24 @@ func compareObjectMetas(currentData datastore_types.DataStoreMetaInfo, comparePa
 		compareStatus = true
 	}
 
-	if compareName && !currentData.Name.Equals(compareParam.Name) {
-		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "change_error")
+	if compareName && currentData.Name != compareParam.Name {
+		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "currentData.Name does not match compareParam.Name")
 	}
 
-	if compareAccessPermission && !currentData.Permission.Equals(compareParam.Permission) {
-		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "change_error")
+	if compareAccessPermission && (currentData.Permission.Permission != compareParam.Permission.Permission || !slices.Equal(currentData.Permission.RecipientIDs, compareParam.Permission.RecipientIDs)) {
+		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "currentData.Permission does not match compareParam.Permission")
 	}
 
-	if compareUpdatePermission && !currentData.DelPermission.Equals(compareParam.DelPermission) {
-		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "change_error")
+	if compareUpdatePermission && (currentData.DelPermission.Permission != compareParam.DelPermission.Permission || !slices.Equal(currentData.DelPermission.RecipientIDs, compareParam.DelPermission.RecipientIDs)) {
+		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "currentData.DelPermission does not match compareParam.DelPermission")
 	}
 
-	if comparePeriod && !currentData.Period.Equals(compareParam.Period) {
-		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "change_error")
+	if comparePeriod && currentData.Period != compareParam.Period {
+		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "currentData.Period does not match compareParam.Period")
 	}
 
-	if compareMetaBinary && !currentData.MetaBinary.Equals(compareParam.MetaBinary) {
-		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "change_error")
+	if compareMetaBinary && !bytes.Equal(currentData.MetaBinary, compareParam.MetaBinary) {
+		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "currentData.MetaBinary does not match compareParam.MetaBinary")
 	}
 
 	if compareTags {
@@ -56,20 +57,20 @@ func compareObjectMetas(currentData datastore_types.DataStoreMetaInfo, comparePa
 		compareTags := slices.Sorted(slices.Values(compareParam.Tags))
 
 		if !slices.Equal(currentTags, compareTags) {
-			return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "change_error")
+			return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "currentData.Tags does not match compareParam.Tags")
 		}
 	}
 
-	if compareDataType && !currentData.DataType.Equals(compareParam.DataType) {
-		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "change_error")
+	if compareDataType && currentData.DataType != compareParam.DataType {
+		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "currentData.DataType does not match compareParam.DataType")
 	}
 
-	if compareReferredCount && !currentData.ReferredCnt.Equals(compareParam.ReferredCnt) {
-		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "change_error")
+	if compareReferredCount && currentData.ReferredCnt != compareParam.ReferredCnt {
+		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "currentData.ReferredCnt does not match compareParam.ReferredCnt")
 	}
 
 	if compareStatus && currentData.Status != compareParam.Status {
-		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "change_error")
+		return nex.NewError(nex.ResultCodes.DataStore.ValueNotEqual, "currentData.Status does not match compareParam.Status")
 	}
 
 	return nil

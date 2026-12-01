@@ -11,7 +11,7 @@ import (
 func (commonProtocol *CommonProtocol) getPasswordInfo(err error, packet nex.PacketInterface, callID uint32, dataID types.UInt64) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -31,7 +31,7 @@ func (commonProtocol *CommonProtocol) getPasswordInfo(err error, packet nex.Pack
 	result := results[0]
 
 	if result.IsError() {
-		return nil, nex.NewError(uint32(result), "change_error")
+		return nil, nex.NewError(uint32(result), "Failed to get object password")
 	}
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())

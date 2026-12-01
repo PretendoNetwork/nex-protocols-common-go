@@ -41,10 +41,8 @@ func UpdateObjectLockAndReferenceDataByDataID(database common_globals.Database, 
 		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
-	// * The object was already found by the caller, so the only thing that can
-	// * stop it from being updated is the lock
 	if result.RowsAffected() == 0 {
-		return nex.NewError(nex.ResultCodes.DataStore.AlreadyLocked, "change_error")
+		return nex.NewError(nex.ResultCodes.DataStore.AlreadyLocked, "Object is already read-locked with a different lock ID")
 	}
 
 	return nil

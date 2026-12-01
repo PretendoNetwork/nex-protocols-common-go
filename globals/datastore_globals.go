@@ -208,7 +208,7 @@ func (dsm *DataStoreManager) verifyObjectUpdatePermission(requesterPID types.PID
 // verifyObjectPermission is the default implementation that verifies that a given set of permissions is allowed
 func (dsm *DataStoreManager) verifyObjectPermission(ownerPID, requesterPID types.PID, permission datastore_types.DataStorePermission, objectPassword, requesterPassword types.UInt64, ownerFriendPIDs []uint64) *nex.Error {
 	if permission.Permission > datastore_constants.PermissionSpecifiedFriend {
-		return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+		return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Object has an unknown permission")
 	}
 
 	// * If a password is provided, and is correct, then bypass
@@ -231,34 +231,34 @@ func (dsm *DataStoreManager) verifyObjectPermission(ownerPID, requesterPID types
 
 	if permission.Permission == datastore_constants.PermissionFriend {
 		if !slices.Contains(ownerFriendPIDs, uint64(requesterPID)) {
-			err = nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
+			err = nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "Requester is not a friend of the object owner")
 		}
 	}
 
 	if permission.Permission == datastore_constants.PermissionSpecified {
 		if !permission.RecipientIDs.Contains(requesterPID) {
-			err = nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
+			err = nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "Requester is not a recipient of the object")
 		}
 	}
 
 	if permission.Permission == datastore_constants.PermissionPrivate {
 		if !ownerPID.Equals(requesterPID) {
-			err = nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
+			err = nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "Object is private")
 		}
 	}
 
 	if permission.Permission == datastore_constants.PermissionSpecifiedFriend {
 		if !slices.Contains(ownerFriendPIDs, uint64(requesterPID)) {
-			err = nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
+			err = nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "Requester is not a friend of the object owner")
 		}
 
 		if !permission.RecipientIDs.Contains(requesterPID) {
-			err = nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
+			err = nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "Requester is not a friend recipient of the object")
 		}
 	}
 
 	if err != nil && uint64(requesterPassword) != datastore_constants.InvalidPassword {
-		err = nex.NewError(nex.ResultCodes.DataStore.InvalidPassword, "change_error")
+		err = nex.NewError(nex.ResultCodes.DataStore.InvalidPassword, "Invalid password")
 	}
 
 	return err
@@ -507,7 +507,7 @@ func (dsm *DataStoreManager) getNotificationRecipients(objectInfos map[types.UIn
 
 	if len(objectOwnerPIDs) != 0 {
 		if dsm.GetUserFriendPIDsMulti == nil {
-			return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+			return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "GetUserFriendPIDsMulti not defined")
 		}
 
 		friendPIDs = dsm.GetUserFriendPIDsMulti(objectOwnerPIDs)

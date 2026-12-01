@@ -13,7 +13,7 @@ import (
 func (commonProtocol *CommonProtocol) touchObject(err error, packet nex.PacketInterface, callID uint32, param datastore_types.DataStoreTouchObjectParam) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -32,7 +32,7 @@ func (commonProtocol *CommonProtocol) touchObject(err error, packet nex.PacketIn
 	// * does not work for objects not in the file server
 
 	if param.DataID == types.UInt64(datastore_constants.InvalidDataID) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to touch object using INVALID_DATAID")
 	}
 
 	metaInfo, accessPassword, _, errCode := database.GetAccessObjectInfoAndVersionByDataID(manager.Database, param.DataID)
@@ -52,7 +52,7 @@ func (commonProtocol *CommonProtocol) touchObject(err error, packet nex.PacketIn
 
 	// * The owner of an object can always view their objects, but normal users cannot
 	if metaInfo.Status != datastore_constants.DataStatusNone && metaInfo.OwnerID != connection.PID() {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "Object is under review")
 	}
 
 	errCode = database.UpdateObjectLockAndReferenceDataByDataID(manager.Database, metaInfo.DataID, param.LockID)

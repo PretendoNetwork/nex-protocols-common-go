@@ -27,7 +27,7 @@ func MarkObjectsUploaded(database common_globals.Database, dataIDs types.List[ty
 	}
 
 	if result.RowsAffected() != int64(len(dataIDs)) {
-		return nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nex.NewError(nex.ResultCodes.DataStore.NotFound, "Object not found")
 	}
 
 	return nil

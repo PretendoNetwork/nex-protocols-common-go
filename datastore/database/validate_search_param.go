@@ -79,7 +79,7 @@ func validateSearchParam(callerPID types.PID, param datastore_types.DataStoreSea
 	}
 
 	if len(param.Tags) > int(datastore_constants.NumTagSlot) {
-		return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to search for too many tags")
+		return nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to search for more than NUM_TAG_SLOT tags")
 	}
 
 	sortByRating := param.ResultOrderColumn >= datastore_constants.SearchSortColumnRating0 && param.ResultOrderColumn <= datastore_constants.SearchSortColumnRating15

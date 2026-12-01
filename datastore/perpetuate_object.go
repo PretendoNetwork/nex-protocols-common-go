@@ -15,7 +15,7 @@ import (
 func (commonProtocol *CommonProtocol) perpetuateObject(err error, packet nex.PacketInterface, callID uint32, persistenceSlotID types.UInt16, dataID types.UInt64, deleteLastObject types.Bool) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -31,7 +31,7 @@ func (commonProtocol *CommonProtocol) perpetuateObject(err error, packet nex.Pac
 	rmcResponse.CallID = callID
 
 	if persistenceSlotID >= types.UInt16(datastore_constants.NumPersistenceSlot) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Invalid persistence slot ID")
 	}
 
 	transaction, err := manager.BeginTransaction()
@@ -61,7 +61,7 @@ func (commonProtocol *CommonProtocol) perpetuateObject(err error, packet nex.Pac
 		}
 
 		if oldDataIDs[0] != types.UInt64(datastore_constants.InvalidDataID) {
-			return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+			return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to put INVALID_DATAID into a filled persistence slot")
 		}
 
 		return rmcResponse, nil
@@ -81,7 +81,7 @@ func (commonProtocol *CommonProtocol) perpetuateObject(err error, packet nex.Pac
 
 	// * Only an object owner can perpetuate it
 	if ownerPID != connection.PID() {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "Tried to perpetuate another users object")
 	}
 
 	// * Trying to move an existing persisted object into an empty slot does nothing
@@ -91,7 +91,7 @@ func (commonProtocol *CommonProtocol) perpetuateObject(err error, packet nex.Pac
 
 	// * Trying to move an existing persisted object into an occupied slot is not allowed
 	if currentSlotID != datastore_constants.InvalidPersistenceSlotID && currentSlotID != uint16(persistenceSlotID) && oldDataID != datastore_constants.InvalidDataID {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "Tried to move an object that is already in a persistence slot into a persistence slot which is also already filled")
 	}
 
 	errCode = database.PerpetuateObject(transaction, connection.PID(), persistenceSlotID, uint64(dataID), deleteLastObject)

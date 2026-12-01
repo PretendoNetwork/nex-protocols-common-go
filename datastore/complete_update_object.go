@@ -15,7 +15,7 @@ import (
 func (commonProtocol *CommonProtocol) completeUpdateObject(err error, packet nex.PacketInterface, callID uint32, param datastore_types.DataStoreCompleteUpdateParam) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -23,7 +23,7 @@ func (commonProtocol *CommonProtocol) completeUpdateObject(err error, packet nex
 	endpoint := connection.Endpoint()
 
 	if param.DataID == types.UInt64(datastore_constants.InvalidDataID) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to complete update using INVALID_DATAID")
 	}
 
 	transaction, err := manager.BeginTransaction()
@@ -42,7 +42,7 @@ func (commonProtocol *CommonProtocol) completeUpdateObject(err error, packet nex
 	}
 
 	if preparer != connection.PID() {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "Tried to complete another users update")
 	}
 
 	// * Note: The official servers do not seem to validate this against S3.

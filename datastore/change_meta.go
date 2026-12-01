@@ -15,11 +15,11 @@ import (
 func (commonProtocol *CommonProtocol) changeMeta(err error, packet nex.PacketInterface, callID uint32, param datastore_types.DataStoreChangeMetaParam) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	if common_globals.HasSurrogatePair(param.Name) || common_globals.HasSurrogatePair(param.Tags...) {
-		return nil, nex.NewError(nex.ResultCodes.PythonCore.ConversionError, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.PythonCore.ConversionError, "Tried to update object with a name or tag containing a surrogate pair")
 	}
 
 	manager := commonProtocol.manager
@@ -44,8 +44,7 @@ func (commonProtocol *CommonProtocol) changeMeta(err error, packet nex.PacketInt
 	} else if param.DataID != types.UInt64(datastore_constants.InvalidDataID) {
 		metaInfo, updatePassword, errCode = database.GetUpdateObjectInfoByDataID(transaction, param.DataID)
 	} else {
-		// * If both the PersistenceTarget and DataID are not set, bail
-		errCode = nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		errCode = nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to update object using INVALID_DATAID without a PersistenceTarget")
 	}
 
 	if errCode != nil {
@@ -58,7 +57,7 @@ func (commonProtocol *CommonProtocol) changeMeta(err error, packet nex.PacketInt
 	// * https://nintendo.wiki/wiki/Nintendo_Network/NEX/Protocols/DataStoreProtocol#Object_Data_ID
 	if metaInfo.DataID < 1000000 {
 		// * Unsure if this is the correct error, but it feels right
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "Tried to update a system object")
 	}
 
 	var ownerFriendPIDs []uint64
@@ -73,7 +72,7 @@ func (commonProtocol *CommonProtocol) changeMeta(err error, packet nex.PacketInt
 
 	// * If the object is pending or rejected, only the owner can interact with it
 	if metaInfo.OwnerID != connection.PID() && (metaInfo.Status == datastore_constants.DataStatusPending || metaInfo.Status == datastore_constants.DataStatusRejected) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "Object is under review")
 	}
 
 	errCode = database.UpdateObjectMetadata(transaction, manager, metaInfo, param)

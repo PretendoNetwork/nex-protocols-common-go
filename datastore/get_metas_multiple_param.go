@@ -16,11 +16,11 @@ import (
 func (commonProtocol *CommonProtocol) getMetasMultipleParam(err error, packet nex.PacketInterface, callID uint32, params types.List[datastore_types.DataStoreGetMetaParam]) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	if len(params) > datastore_constants.BatchProcessingCapacity {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "Tried to get metas with more than BATCH_PROCESSING_CAPACITY params")
 	}
 
 	manager := commonProtocol.manager

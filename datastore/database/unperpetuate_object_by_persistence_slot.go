@@ -37,9 +37,8 @@ func UnperpetuateObjectByPersistenceSlot(database common_globals.Database, owner
 		return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
-	// * The slot was empty
 	if result.RowsAffected() == 0 {
-		return nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nex.NewError(nex.ResultCodes.DataStore.NotFound, "Persistence slot is empty")
 	}
 
 	return nil

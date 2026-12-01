@@ -89,7 +89,7 @@ func SendNotifications(database common_globals.Database, manager *common_globals
 		err := manager.S3.Manager.PutObject(manager.S3.Bucket, key, data)
 		if err != nil {
 			common_globals.Logger.Error(err.Error())
-			return nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+			return nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 		}
 	}
 

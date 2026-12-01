@@ -18,7 +18,7 @@ import (
 func (commonProtocol *CommonProtocol) prepareUpdateObject(err error, packet nex.PacketInterface, callID uint32, param datastore_types.DataStorePrepareUpdateParam) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -33,7 +33,7 @@ func (commonProtocol *CommonProtocol) prepareUpdateObject(err error, packet nex.
 	// TODO - Add rollback for when error occurs
 
 	if param.DataID == types.UInt64(datastore_constants.InvalidDataID) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to update object using INVALID_DATAID")
 	}
 
 	transaction, err := manager.BeginTransaction()
@@ -56,7 +56,7 @@ func (commonProtocol *CommonProtocol) prepareUpdateObject(err error, packet nex.
 	// * https://nintendo.wiki/wiki/Nintendo_Network/NEX/Protocols/DataStoreProtocol#Object_Data_ID
 	if metaInfo.DataID < 1000000 {
 		// * Unsure if this is the correct error, but it feels right
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "Tried to update a system object")
 	}
 
 	var ownerFriendPIDs []uint64
@@ -71,7 +71,7 @@ func (commonProtocol *CommonProtocol) prepareUpdateObject(err error, packet nex.
 
 	// * If the object is pending or rejected, only the owner can interact with it
 	if metaInfo.OwnerID != connection.PID() && (metaInfo.Status == datastore_constants.DataStatusPending || metaInfo.Status == datastore_constants.DataStatusRejected) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "Object is under review")
 	}
 
 	if metaInfo.Flag.HasFlag(datastore_constants.DataFlagNotUseFileServer) {
@@ -88,7 +88,7 @@ func (commonProtocol *CommonProtocol) prepareUpdateObject(err error, packet nex.
 	if endpoint.LibraryVersions().DataStore.Major < 3 {
 		if newVersion > math.MaxUint16 {
 			// * OverCapacity is definitely not the correct error here, but it sounds nice
-			return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "change_error")
+			return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "Object new version greater than MaxUint16")
 		}
 	}
 

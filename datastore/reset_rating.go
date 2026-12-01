@@ -15,7 +15,7 @@ import (
 func (commonProtocol *CommonProtocol) resetRating(err error, packet nex.PacketInterface, callID uint32, target datastore_types.DataStoreRatingTarget, updatePassword types.UInt64) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -23,11 +23,11 @@ func (commonProtocol *CommonProtocol) resetRating(err error, packet nex.PacketIn
 	endpoint := connection.Endpoint()
 
 	if target.DataID == types.UInt64(datastore_constants.InvalidDataID) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to reset rating using INVALID_DATAID")
 	}
 
 	if target.Slot >= types.UInt8(datastore_constants.NumRatingSlot) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Invalid rating slot")
 	}
 
 	transaction, err := manager.BeginTransaction()
@@ -56,7 +56,7 @@ func (commonProtocol *CommonProtocol) resetRating(err error, packet nex.PacketIn
 
 	// * The owner of an object can always view their objects, but normal users cannot
 	if metaInfo.Status != datastore_constants.DataStatusNone && metaInfo.OwnerID != connection.PID() {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "Object is under review")
 	}
 
 	errCode = database.DeleteObjectRatingsBySlot(transaction, target.DataID, target.Slot)

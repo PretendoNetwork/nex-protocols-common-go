@@ -16,7 +16,7 @@ import (
 func (commonProtocol *CommonProtocol) getRatings(err error, packet nex.PacketInterface, callID uint32, dataIDs types.List[types.UInt64], accessPassword types.UInt64) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -25,12 +25,12 @@ func (commonProtocol *CommonProtocol) getRatings(err error, packet nex.PacketInt
 
 	// * Does not seem to be a constant in DataStore, so just inline it for now?
 	if len(dataIDs) > 512 {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "Tried to get more than 512 objects ratings")
 	}
 
 	// * Unlike GetRating, INVALID_DATAID anywhere in the input kills the whole request
 	if slices.Contains(dataIDs, types.UInt64(datastore_constants.InvalidDataID)) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to get ratings using INVALID_DATAID")
 	}
 
 	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, dataIDs)

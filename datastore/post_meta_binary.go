@@ -19,11 +19,11 @@ func (commonProtocol *CommonProtocol) postMetaBinary(err error, packet nex.Packe
 
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	if common_globals.HasSurrogatePair(param.Name) || common_globals.HasSurrogatePair(param.Tags...) {
-		return nil, nex.NewError(nex.ResultCodes.PythonCore.ConversionError, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.PythonCore.ConversionError, "Tried to upload object with a name or tag containing a surrogate pair")
 	}
 
 	manager := commonProtocol.manager
@@ -31,13 +31,13 @@ func (commonProtocol *CommonProtocol) postMetaBinary(err error, packet nex.Packe
 	endpoint := connection.Endpoint()
 
 	if param.Size != 0 {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload MetaBinary with an object size other than zero")
 	}
 
 	// * Objects which do not use the file server cant be updated, so no
 	// * update notifications can be generated for them
 	if param.Flag.HasFlag(datastore_constants.DataFlagUseNotificationOnUpdate) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload MetaBinary with DataFlagUseNotificationOnUpdate")
 	}
 
 	// * Server sets this if not set already

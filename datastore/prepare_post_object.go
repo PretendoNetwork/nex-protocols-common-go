@@ -17,11 +17,11 @@ import (
 func (commonProtocol *CommonProtocol) preparePostObject(err error, packet nex.PacketInterface, callID uint32, param datastore_types.DataStorePreparePostParam) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	if common_globals.HasSurrogatePair(param.Name) || common_globals.HasSurrogatePair(param.Tags...) {
-		return nil, nex.NewError(nex.ResultCodes.PythonCore.ConversionError, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.PythonCore.ConversionError, "Tried to upload object with a name or tag containing a surrogate pair")
 	}
 
 	manager := commonProtocol.manager

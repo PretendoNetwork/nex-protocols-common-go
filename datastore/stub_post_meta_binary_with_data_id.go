@@ -10,7 +10,7 @@ import (
 func (commonProtocol *CommonProtocol) stubPostMetaBinaryWithDataID(err error, packet nex.PacketInterface, callID uint32, dataID types.UInt64, param datastore_types.DataStorePreparePostParam) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	// TODO - Implement this once we see a client use it

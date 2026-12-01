@@ -16,7 +16,7 @@ import (
 func (commonProtocol *CommonProtocol) getRatingWithLog(err error, packet nex.PacketInterface, callID uint32, target datastore_types.DataStoreRatingTarget, accessPassword types.UInt64) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -24,11 +24,11 @@ func (commonProtocol *CommonProtocol) getRatingWithLog(err error, packet nex.Pac
 	endpoint := connection.Endpoint()
 
 	if target.DataID == types.UInt64(datastore_constants.InvalidDataID) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to get rating using INVALID_DATAID")
 	}
 
 	if target.Slot >= types.UInt8(datastore_constants.NumRatingSlot) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Invalid rating slot")
 	}
 
 	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, types.List[types.UInt64]{target.DataID})
@@ -38,11 +38,11 @@ func (commonProtocol *CommonProtocol) getRatingWithLog(err error, packet nex.Pac
 
 	objectInfo, ok := objectInfos[target.DataID]
 	if !ok || !objectInfo.Uploaded || !objectInfo.ExpireTime.Standard().After(time.Now().UTC()) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Object not found, not uploaded, or expired")
 	}
 
 	if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.Status != datastore_constants.DataStatusPending && objectInfo.Status != datastore_constants.DataStatusRejected {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Object has an unknown status")
 	}
 
 	var ownerFriendPIDs []uint64
@@ -57,7 +57,7 @@ func (commonProtocol *CommonProtocol) getRatingWithLog(err error, packet nex.Pac
 
 	// * The owner of an object can always view their objects, but normal users cannot
 	if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.OwnerID != connection.PID() {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "Object is under review")
 	}
 
 	ratingIndex := slices.IndexFunc(objectInfo.Ratings, func(rating datastore_types.DataStoreRatingInfoWithSlot) bool {
@@ -76,7 +76,7 @@ func (commonProtocol *CommonProtocol) getRatingWithLog(err error, packet nex.Pac
 	ratingSettings := objectInfo.RatingSettings[ratingIndex].Param
 	flags := ratingSettings.Flag
 	if !flags.HasFlag(0x01) && !flags.HasFlag(0x02) && !flags.HasFlag(datastore_constants.RatingFlagModifiable) && ratingSettings.LockType == datastore_constants.RatingLockNone {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "Rating slot doesn't track rating logs")
 	}
 
 	pRatingLog, errCode := database.GetUserRatingLog(manager.Database, target.DataID, target.Slot, connection.PID())

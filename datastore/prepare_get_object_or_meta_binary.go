@@ -17,7 +17,7 @@ import (
 func (commonProtocol *CommonProtocol) prepareGetObjectOrMetaBinary(err error, packet nex.PacketInterface, callID uint32, param datastore_types.DataStorePrepareGetParam) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -39,8 +39,7 @@ func (commonProtocol *CommonProtocol) prepareGetObjectOrMetaBinary(err error, pa
 	} else if param.DataID != types.UInt64(datastore_constants.InvalidDataID) {
 		metaInfo, accessPassword, version, errCode = database.GetAccessObjectInfoAndVersionByDataID(manager.Database, param.DataID)
 	} else {
-		// * If both the PersistenceTarget and DataID are not set, bail
-		errCode = nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		errCode = nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to get object using INVALID_DATAID without a PersistenceTarget")
 	}
 
 	if errCode != nil {
@@ -59,7 +58,7 @@ func (commonProtocol *CommonProtocol) prepareGetObjectOrMetaBinary(err error, pa
 
 	// * The owner of an object can always view their objects, but normal users cannot
 	if metaInfo.Status != datastore_constants.DataStatusNone && metaInfo.OwnerID != connection.PID() {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "Object is under review")
 	}
 
 	errCode = database.UpdateObjectLockAndReferenceDataByDataID(manager.Database, metaInfo.DataID, param.LockID)
@@ -69,7 +68,7 @@ func (commonProtocol *CommonProtocol) prepareGetObjectOrMetaBinary(err error, pa
 
 	if version > math.MaxUint16 {
 		// * OverCapacity is definitely not the correct error here, but it sounds nice
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "Object version greater than MaxUint16")
 	}
 
 	pReqGetInfo := datastore_types.NewDataStoreReqGetInfo()

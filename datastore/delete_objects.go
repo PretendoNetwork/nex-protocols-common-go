@@ -2,6 +2,7 @@ package datastore
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 func (commonProtocol *CommonProtocol) deleteObjects(err error, packet nex.PacketInterface, callID uint32, params types.List[datastore_types.DataStoreDeleteParam], transactional types.Bool) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -25,7 +26,7 @@ func (commonProtocol *CommonProtocol) deleteObjects(err error, packet nex.Packet
 	endpoint := connection.Endpoint()
 
 	if len(params) > datastore_constants.BatchProcessingCapacity {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "Tried to delete more than BATCH_PROCESSING_CAPACITY objects")
 	}
 
 	pResults := types.NewList[types.QResult]()
@@ -71,32 +72,36 @@ func (commonProtocol *CommonProtocol) deleteObjects(err error, packet nex.Packet
 	now := time.Now().UTC()
 	deletedDataIDs := types.NewList[types.UInt64]()
 
-	for i, param := range params {
-		// * Checking the previous param for errors was just a simpler refactor.
-		// * The final param error is checked after the loop because lazy
-		if bool(transactional) && i > 0 && pResults[i-1].IsError() {
+	var batchError *nex.Error
+
+	for _, param := range params {
+		if bool(transactional) && batchError != nil {
 			break
 		}
 
 		objectInfo, ok := objectInfos[param.DataID]
 		if !ok {
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.NotFound, fmt.Sprintf("Object %d not found", param.DataID))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		// * Simulates an object having already been deleted earlier in the request
 		if slices.Contains(deletedDataIDs, param.DataID) {
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.NotFound, fmt.Sprintf("Object %d was deleted earlier in the call", param.DataID))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		if !objectInfo.Uploaded || !objectInfo.ExpireTime.Standard().After(now) {
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.NotFound, fmt.Sprintf("Object %d not uploaded or expired", param.DataID))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.Status != datastore_constants.DataStatusPending && objectInfo.Status != datastore_constants.DataStatusRejected {
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.NotFound, fmt.Sprintf("Object %d has an unknown status", param.DataID))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
@@ -106,13 +111,15 @@ func (commonProtocol *CommonProtocol) deleteObjects(err error, packet nex.Packet
 		// * https://nintendo.wiki/wiki/Nintendo_Network/NEX/Protocols/DataStoreProtocol#Object_Data_ID
 		if objectInfo.DataID < 1000000 {
 			// * Unsure if this is the correct error, but it feels right
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.OperationNotAllowed))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, fmt.Sprintf("Tried to delete system object %d", param.DataID))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		errCode := manager.VerifyObjectUpdatePermission(connection.PID(), objectInfo.MetaInfo(), objectInfo.UpdatePassword, param.UpdatePassword, ownerFriendPIDs[uint64(objectInfo.OwnerID)])
 		if errCode != nil {
-			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
+			batchError = nex.NewError(errCode.ResultCode, fmt.Sprintf("Object %d: %s", param.DataID, errCode.Message))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
@@ -121,8 +128,8 @@ func (commonProtocol *CommonProtocol) deleteObjects(err error, packet nex.Packet
 	}
 
 	// * NOW we check the latest params error
-	if bool(transactional) && len(pResults) != 0 && pResults[len(pResults)-1].IsError() {
-		return nil, nex.NewError(uint32(pResults[len(pResults)-1]), "change_error")
+	if bool(transactional) && batchError != nil {
+		return nil, batchError
 	}
 
 	if errCode := database.DeleteObjectsByDataIDs(transaction, deletedDataIDs); errCode != nil {

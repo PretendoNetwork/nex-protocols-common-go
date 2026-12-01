@@ -16,7 +16,7 @@ import (
 func (commonProtocol *CommonProtocol) prepareGetObject(err error, packet nex.PacketInterface, callID uint32, param datastore_types.DataStorePrepareGetParam) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -38,8 +38,7 @@ func (commonProtocol *CommonProtocol) prepareGetObject(err error, packet nex.Pac
 	} else if param.DataID != types.UInt64(datastore_constants.InvalidDataID) {
 		metaInfo, accessPassword, version, errCode = database.GetAccessObjectInfoAndVersionByDataID(manager.Database, param.DataID)
 	} else {
-		// * If both the PersistenceTarget and DataID are not set, bail
-		errCode = nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		errCode = nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to get object using INVALID_DATAID without a PersistenceTarget")
 	}
 
 	if errCode != nil {
@@ -58,7 +57,7 @@ func (commonProtocol *CommonProtocol) prepareGetObject(err error, packet nex.Pac
 
 	// * The owner of an object can always view their objects, but normal users cannot
 	if metaInfo.Status != datastore_constants.DataStatusNone && metaInfo.OwnerID != connection.PID() {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "Object is under review")
 	}
 
 	if metaInfo.Flag.HasFlag(datastore_constants.DataFlagNotUseFileServer) {

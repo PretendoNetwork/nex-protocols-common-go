@@ -18,7 +18,7 @@ import (
 func (commonProtocol *CommonProtocol) rateObject(err error, packet nex.PacketInterface, callID uint32, target datastore_types.DataStoreRatingTarget, param datastore_types.DataStoreRateObjectParam, fetchRatings types.Bool) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -26,11 +26,11 @@ func (commonProtocol *CommonProtocol) rateObject(err error, packet nex.PacketInt
 	endpoint := connection.Endpoint()
 
 	if target.DataID == types.UInt64(datastore_constants.InvalidDataID) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to rate object using INVALID_DATAID")
 	}
 
 	if target.Slot >= types.UInt8(datastore_constants.NumRatingSlot) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Invalid rating slot")
 	}
 
 	transaction, err := manager.BeginTransaction()
@@ -58,15 +58,15 @@ func (commonProtocol *CommonProtocol) rateObject(err error, packet nex.PacketInt
 
 	objectInfo, ok := objectInfos[target.DataID]
 	if !ok {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Object not found")
 	}
 
 	if !objectInfo.Uploaded || !objectInfo.ExpireTime.Standard().After(time.Now().UTC()) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Object not uploaded or expired")
 	}
 
 	if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.Status != datastore_constants.DataStatusPending && objectInfo.Status != datastore_constants.DataStatusRejected {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Object has an unknown status")
 	}
 
 	var ownerFriendPIDs []uint64
@@ -81,7 +81,7 @@ func (commonProtocol *CommonProtocol) rateObject(err error, packet nex.PacketInt
 
 	// * The owner of an object can always view their objects, but normal users cannot
 	if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.OwnerID != connection.PID() {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, "Object is under review")
 	}
 
 	ratingIndex := slices.IndexFunc(objectInfo.RatingSettings, func(ratingSettings datastore_types.DataStoreRatingInitParamWithSlot) bool {
@@ -89,7 +89,7 @@ func (commonProtocol *CommonProtocol) rateObject(err error, packet nex.PacketInt
 	})
 
 	if ratingIndex == -1 {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Rating slot not found")
 	}
 
 	ratingSettings := objectInfo.RatingSettings[ratingIndex].Param
@@ -100,11 +100,11 @@ func (commonProtocol *CommonProtocol) rateObject(err error, packet nex.PacketInt
 	// TODO - Move these unknown flags to nex-protocols-go
 
 	if ratingSettings.Flag.HasFlag(0x01) {
-		return nil, nex.NewError(nex.ResultCodes.PythonCore.Exception, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.PythonCore.Exception, "Rating slot uses flag 0x01")
 	}
 
 	if ratingSettings.Flag.HasFlag(0x02) || ratingSettings.Flag.HasFlag(0x20) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Rating slot uses flag 0x02 or 0x20")
 	}
 
 	modifiable := ratingSettings.Flag.HasFlag(datastore_constants.RatingFlagModifiable)
@@ -117,15 +117,15 @@ func (commonProtocol *CommonProtocol) rateObject(err error, packet nex.PacketInt
 	value := param.RatingValue
 
 	if useMinimum && value < ratingSettings.RangeMin {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Rating value is below the slot minimum")
 	}
 
 	if useMaximum && value > ratingSettings.RangeMax {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Rating value is above the slot maximum")
 	}
 
 	if disableSelfRating && objectInfo.OwnerID == connection.PID() {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "Tried to rate own object on a slot with self rating disabled")
 	}
 
 	ratingLogs, errCode := database.GetUserRatingLogsByDataStoreRatingTargets(transaction, targets, connection.PID())
@@ -135,7 +135,7 @@ func (commonProtocol *CommonProtocol) rateObject(err error, packet nex.PacketInt
 
 	ratingLog := ratingLogs[target.DataID][target.Slot]
 	if ratingSettings.LockType != datastore_constants.RatingLockNone && !ratingLog.LockExpirationTime.IsNever() && time.Now().UTC().Before(ratingLog.LockExpirationTime.Standard()) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OperationNotAllowed, "Rating slot is locked for the caller")
 	}
 
 	replacesRating := modifiable && bool(ratingLog.IsRated)

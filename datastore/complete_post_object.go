@@ -15,7 +15,7 @@ import (
 func (commonProtocol *CommonProtocol) completePostObject(err error, packet nex.PacketInterface, callID uint32, param datastore_types.DataStoreCompletePostParam) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -45,22 +45,22 @@ func (commonProtocol *CommonProtocol) completePostObject(err error, packet nex.P
 	if !ok {
 		// * Unlike CompletePostObjects, this method uses DataStore::Unknown
 		// * for objects which do not exist, rather than DataStore::NotFound
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "Object not found")
 	}
 
 	// * If 3 hours pass and the upload was not completed, object
 	// * is removed. Simulating this removal by just bailing
 	if time.Now().UTC().Sub(objectInfo.CreatedTime.Standard()) >= 3*time.Hour {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to complete object more than 3 hours after it was prepared")
 	}
 
 	if objectInfo.OwnerID != connection.PID() {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.PermissionDenied, "Tried to complete another users object")
 	}
 
 	// * Cannot successfully complete an object more than once
 	if objectInfo.Uploaded && bool(param.IsSuccess) {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "Object has already been completed")
 	}
 
 	// * Note: The official servers do not seem to validate this against S3.

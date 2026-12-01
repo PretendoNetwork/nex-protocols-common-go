@@ -20,7 +20,7 @@ func DeleteObject(database common_globals.Database, dataID types.UInt64) *nex.Er
 	}
 
 	if result.RowsAffected() == 0 {
-		return nex.NewError(nex.ResultCodes.DataStore.NotFound, "change_error")
+		return nex.NewError(nex.ResultCodes.DataStore.NotFound, "Object not found")
 	}
 
 	return nil

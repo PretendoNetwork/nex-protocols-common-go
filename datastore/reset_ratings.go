@@ -2,6 +2,7 @@ package datastore
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -16,7 +17,7 @@ import (
 func (commonProtocol *CommonProtocol) resetRatings(err error, packet nex.PacketInterface, callID uint32, dataIDs types.List[types.UInt64], transactional types.Bool) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	manager := commonProtocol.manager
@@ -25,7 +26,7 @@ func (commonProtocol *CommonProtocol) resetRatings(err error, packet nex.PacketI
 
 	// * This IS BatchProcessingCapacity, unlike other rating methods
 	if len(dataIDs) > datastore_constants.BatchProcessingCapacity {
-		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "Tried to reset more than BATCH_PROCESSING_CAPACITY objects ratings")
 	}
 
 	transaction, err := manager.BeginTransaction()
@@ -67,46 +68,53 @@ func (commonProtocol *CommonProtocol) resetRatings(err error, packet nex.PacketI
 	resetDataIDs := types.NewList[types.UInt64]()
 	pResults := types.NewList[types.QResult]()
 
-	for i, dataID := range dataIDs {
-		// * Checking the previous object for errors was just a simpler refactor.
-		// * The final object error is checked after the loop because lazy
-		if bool(transactional) && i > 0 && pResults[i-1].IsError() {
+	var batchError *nex.Error
+
+	for _, dataID := range dataIDs {
+		if bool(transactional) && batchError != nil {
 			break
 		}
 
 		if dataID == types.UInt64(datastore_constants.InvalidDataID) {
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.NotFound, "Tried to reset ratings using INVALID_DATAID")
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		objectInfo, ok := objectInfos[dataID]
 		if !ok {
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.NotFound, fmt.Sprintf("Object %d not found", dataID))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		if !objectInfo.Uploaded || !objectInfo.ExpireTime.Standard().After(now) {
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.NotFound, fmt.Sprintf("Object %d not uploaded or expired", dataID))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.Status != datastore_constants.DataStatusPending && objectInfo.Status != datastore_constants.DataStatusRejected {
-			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			batchError = nex.NewError(nex.ResultCodes.DataStore.NotFound, fmt.Sprintf("Object %d has an unknown status", dataID))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		errCode := manager.VerifyObjectUpdatePermission(connection.PID(), objectInfo.MetaInfo(), objectInfo.UpdatePassword, 0, ownerFriendPIDs[uint64(objectInfo.OwnerID)])
 		if errCode != nil {
-			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
+			batchError = nex.NewError(errCode.ResultCode, fmt.Sprintf("Object %d: %s", dataID, errCode.Message))
+			pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			continue
 		}
 
 		// * Unlike most methods, not even the owner can interact with objects in this case
 		if objectInfo.Status != datastore_constants.DataStatusNone {
 			if objectInfo.OwnerID == connection.PID() {
-				pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+				batchError = nex.NewError(nex.ResultCodes.DataStore.NotFound, fmt.Sprintf("Object %d is under review", dataID))
+				pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			} else {
-				pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.UnderReviewing))
+				batchError = nex.NewError(nex.ResultCodes.DataStore.UnderReviewing, fmt.Sprintf("Object %d is under review", dataID))
+				pResults = append(pResults, types.NewQResultError(batchError.ResultCode))
 			}
 
 			continue
@@ -116,9 +124,8 @@ func (commonProtocol *CommonProtocol) resetRatings(err error, packet nex.PacketI
 		pResults = append(pResults, types.NewQResultSuccess(nex.ResultCodes.DataStore.Unknown))
 	}
 
-	// * NOW we check the latest objects error
-	if bool(transactional) && len(pResults) != 0 && pResults[len(pResults)-1].IsError() {
-		return nil, nex.NewError(uint32(pResults[len(pResults)-1]), "change_error")
+	if bool(transactional) && batchError != nil {
+		return nil, batchError
 	}
 
 	errCode = database.DeleteObjectRatingsByDataIDs(transaction, resetDataIDs)
