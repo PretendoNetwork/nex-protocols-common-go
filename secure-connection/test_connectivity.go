@@ -18,7 +18,7 @@ func (commonProtocol *CommonProtocol) testConnectivity(err error, packet nex.Pac
 
 	rmcResponse := nex.NewRMCSuccess(endpoint, nil)
 	rmcResponse.ProtocolID = secure_connection.ProtocolID
-	rmcResponse.MethodID = secure_connection.MethodSendReport
+	rmcResponse.MethodID = secure_connection.MethodTestConnectivity
 	rmcResponse.CallID = callID
 
 	return rmcResponse, nil
