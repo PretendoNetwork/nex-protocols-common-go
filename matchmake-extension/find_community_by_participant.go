@@ -33,7 +33,7 @@ func (commonProtocol *CommonProtocol) findCommunityByParticipant(err error, pack
 		communities[i].Password = ""
 	}
 
-	lstCommunity := communities
+	var lstCommunity types.List[match_making_types.PersistentGathering] = communities
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
 
