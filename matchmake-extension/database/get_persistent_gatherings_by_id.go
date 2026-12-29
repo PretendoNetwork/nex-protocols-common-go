@@ -56,16 +56,16 @@ func GetPersistentGatheringsByID(manager *common_globals.MatchmakingManager, sou
 		var resultParticipationEndDate time.Time
 
 		err = rows.Scan(
-			&resultPersistentGathering.Gathering.ID,
-			&resultPersistentGathering.Gathering.OwnerPID,
-			&resultPersistentGathering.Gathering.HostPID,
-			&resultPersistentGathering.Gathering.MinimumParticipants,
-			&resultPersistentGathering.Gathering.MaximumParticipants,
-			&resultPersistentGathering.Gathering.ParticipationPolicy,
-			&resultPersistentGathering.Gathering.PolicyArgument,
-			&resultPersistentGathering.Gathering.Flags,
-			&resultPersistentGathering.Gathering.State,
-			&resultPersistentGathering.Gathering.Description,
+			&resultPersistentGathering.ID,
+			&resultPersistentGathering.OwnerPID,
+			&resultPersistentGathering.HostPID,
+			&resultPersistentGathering.MinimumParticipants,
+			&resultPersistentGathering.MaximumParticipants,
+			&resultPersistentGathering.ParticipationPolicy,
+			&resultPersistentGathering.PolicyArgument,
+			&resultPersistentGathering.Flags,
+			&resultPersistentGathering.State,
+			&resultPersistentGathering.Description,
 			&resultPersistentGathering.CommunityType,
 			&resultPersistentGathering.Password,
 			pqextended.Array(&resultAttribs),
@@ -92,7 +92,7 @@ func GetPersistentGatheringsByID(manager *common_globals.MatchmakingManager, sou
 		persistentGatherings = append(persistentGatherings, resultPersistentGathering)
 	}
 
-	rows.Close()
+	_ = rows.Close()
 
 	return persistentGatherings, nil
 }

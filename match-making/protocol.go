@@ -1,3 +1,4 @@
+// Package matchmaking provides matchmaking protocol definitions and handlers
 package matchmaking
 
 import (
@@ -9,6 +10,7 @@ import (
 	match_making "github.com/PretendoNetwork/nex-protocols-go/v2/match-making"
 )
 
+// CommonProtocol represents the common matchmaking protocol implementation
 type CommonProtocol struct {
 	endpoint                   *nex.PRUDPEndPoint
 	protocol                   match_making.Interface

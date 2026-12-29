@@ -39,8 +39,7 @@ func (commonProtocol *CommonProtocol) getSimplePlayingSession(err error, packet 
 
 	commonProtocol.manager.Mutex.RUnlock()
 
-	lstSimplePlayingSession := types.NewList[match_making_types.SimplePlayingSession]()
-	lstSimplePlayingSession = simplePlayingSessions
+	lstSimplePlayingSession := simplePlayingSessions
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
 

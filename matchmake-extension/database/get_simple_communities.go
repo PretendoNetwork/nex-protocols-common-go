@@ -46,7 +46,7 @@ func GetSimpleCommunities(manager *common_globals.MatchmakingManager, gatheringI
 		simpleCommunities = append(simpleCommunities, resultSimpleCommunity)
 	}
 
-	rows.Close()
+	_ = rows.Close()
 
 	return simpleCommunities, nil
 }

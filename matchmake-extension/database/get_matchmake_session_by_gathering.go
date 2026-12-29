@@ -68,7 +68,10 @@ func GetMatchmakeSessionByGathering(manager *common_globals.MatchmakingManager, 
 	resultMatchmakeSession.Attributes = attributesSlice
 
 	matchmakeParamBytes := nex.NewByteStreamIn(resultMatchmakeParam, endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
-	resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
-
+	err = resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
+	if err != nil {
+    	return nil, nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
+	}
+	
 	return resultMatchmakeSession, nil
 }

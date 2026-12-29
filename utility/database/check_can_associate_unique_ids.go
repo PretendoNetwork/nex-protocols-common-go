@@ -1,3 +1,4 @@
+// Package utility_database provides database operations for the utility protocol
 package utility_database
 
 import (
@@ -25,7 +26,7 @@ func CheckCanAssociateUniqueIDs(manager *common_globals.UtilityManager, userPID 
 	if err != nil {
 		return nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	rowCount := 0
 	for rows.Next() {
@@ -40,7 +41,7 @@ func CheckCanAssociateUniqueIDs(manager *common_globals.UtilityManager, userPID 
 			return nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
 		}
 
-		var targetConnection *nex.PRUDPConnection = nil
+		var targetConnection *nex.PRUDPConnection
 		if associatedPID != 0 && associatedPID != userPID {
 			targetConnection = manager.Endpoint.FindConnectionByPID(uint64(associatedPID))
 

@@ -14,6 +14,7 @@ import (
 	notifications_types "github.com/PretendoNetwork/nex-protocols-go/v2/notifications/types"
 )
 
+// OutgoingCallID tracks call IDs for outgoing requests
 var OutgoingCallID *nex.Counter[uint32] = nex.NewCounter[uint32](0)
 
 // DeleteIndex removes a value from a slice with the given index

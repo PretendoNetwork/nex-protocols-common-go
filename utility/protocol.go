@@ -1,3 +1,4 @@
+// Package utility provides utility protocol definitions and handlers
 package utility
 
 import (
@@ -7,6 +8,7 @@ import (
 	utility "github.com/PretendoNetwork/nex-protocols-go/v2/utility"
 )
 
+// CommonProtocol represents the common utility protocol implementation
 type CommonProtocol struct {
 	endpoint nex.EndpointInterface
 	protocol utility.Interface

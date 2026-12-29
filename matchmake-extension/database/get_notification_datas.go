@@ -54,7 +54,7 @@ func GetNotificationDatas(manager *common_globals.MatchmakingManager, sourcePID 
 		dataList = append(dataList, notificationData)
 	}
 
-	rows.Close()
+	_ = rows.Close()
 
 	return dataList, nil
 }
