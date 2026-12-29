@@ -141,8 +141,8 @@ func FindMatchmakeSession(manager *common_globals.MatchmakingManager, connection
 	matchmakeParamBytes := nex.NewByteStreamIn(resultMatchmakeParam, endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
 	err = resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
 	if err != nil {
-    	return nil, nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
+		return nil, err
 	}
-	
+
 	return &resultMatchmakeSession, nil
 }

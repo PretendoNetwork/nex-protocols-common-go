@@ -359,10 +359,8 @@ func FindMatchmakeSessionBySearchCriteria(manager *common_globals.MatchmakingMan
 			matchmakeParamBytes := nex.NewByteStreamIn(resultMatchmakeParam, endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
 			err = resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
 			if err != nil {
-    			common_globals.Logger.Critical(err.Error())
-    			continue
+				continue
 			}
-
 			resultMatchmakeSessions = append(resultMatchmakeSessions, resultMatchmakeSession)
 		}
 
