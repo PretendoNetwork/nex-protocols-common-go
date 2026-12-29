@@ -109,12 +109,14 @@ func FindMatchmakeSessionsByID(manager *common_globals.MatchmakingManager, endpo
 		resultMatchmakeSession.Attributes = attributesSlice
 
 		matchmakeParamBytes := nex.NewByteStreamIn(resultMatchmakeParam, endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
-		resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
-
+		err = resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
+		if err != nil {
+			continue
+		}
 		matchmakeSessions = append(matchmakeSessions, resultMatchmakeSession)
 	}
 
-	rows.Close()
+	_ = rowsClose()
 
 	return matchmakeSessions, nil
 }

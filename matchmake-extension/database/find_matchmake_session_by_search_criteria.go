@@ -357,12 +357,14 @@ func FindMatchmakeSessionBySearchCriteria(manager *common_globals.MatchmakingMan
 			resultMatchmakeSession.Attributes = attributesSlice
 
 			matchmakeParamBytes := nex.NewByteStreamIn(resultMatchmakeParam, endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
-			resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
-
+			err = resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
+			if err != nil {
+				continue
+			}
 			resultMatchmakeSessions = append(resultMatchmakeSessions, resultMatchmakeSession)
 		}
 
-		rows.Close()
+		_ = rows.Close()
 	}
 
 	return resultMatchmakeSessions, nil

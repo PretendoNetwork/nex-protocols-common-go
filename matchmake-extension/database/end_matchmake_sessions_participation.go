@@ -25,5 +25,5 @@ func EndMatchmakeSessionsParticipation(manager *common_globals.MatchmakingManage
 		database.EndGatheringParticipation(manager, gatheringID, connection, "")
 	}
 
-	rows.Close()
+	_ = rows.Close()
 }
