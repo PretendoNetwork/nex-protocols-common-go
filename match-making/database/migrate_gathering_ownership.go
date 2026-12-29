@@ -13,7 +13,7 @@ import (
 // MigrateGatheringOwnership switches the owner of the gathering with a different one
 func MigrateGatheringOwnership(manager *common_globals.MatchmakingManager, connection *nex.PRUDPConnection, gathering match_making_types.Gathering, participants []uint64) (uint64, *nex.Error) {
 	var nexError *nex.Error
-	var uniqueParticipants []uint64 = common_globals.RemoveDuplicates(participants)
+	uniqueParticipants := common_globals.RemoveDuplicates(participants)
 	var newOwner uint64
 	for _, participant := range uniqueParticipants {
 		if participant != uint64(gathering.OwnerPID) {

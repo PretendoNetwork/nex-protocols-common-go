@@ -38,7 +38,7 @@ func RetrieveMessages(manager *common_globals.MessagingManager, recipientID type
 		return nil, nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
 	}
 
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	libraryVersion := manager.Endpoint.Server.LibraryVersions.Messaging
 

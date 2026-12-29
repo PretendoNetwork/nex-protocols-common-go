@@ -22,8 +22,11 @@ func EndMatchmakeSessionsParticipation(manager *common_globals.MatchmakingManage
 			continue
 		}
 
-		database.EndGatheringParticipation(manager, gatheringID, connection, "")
+		err = database.EndGatheringParticipation(manager, gatheringID, connection, "")
+        if err != nil {
+            common_globals.Logger.Error(err.Error())
+        }
 	}
 
-	rows.Close()
+	_ = rows.Close()
 }

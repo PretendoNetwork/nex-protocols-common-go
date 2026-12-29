@@ -1,3 +1,4 @@
+// Package ticket_granting provides ticket granting protocol definitions and handlers
 package ticket_granting
 
 import (
@@ -9,6 +10,7 @@ import (
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 )
 
+// CommonProtocol represents the common ticket granting protocol implementation
 type CommonProtocol struct {
 	protocol                   ticket_granting.Interface
 	SecureStationURL           types.StationURL

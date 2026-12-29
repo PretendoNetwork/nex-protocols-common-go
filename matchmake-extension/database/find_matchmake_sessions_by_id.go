@@ -10,7 +10,7 @@ import (
 	pqextended "github.com/PretendoNetwork/pq-extended"
 )
 
-// FindMatchmakeSessionByID finds matchmake sessions with the given list of Gathering IDs
+// FindMatchmakeSessionsByID finds matchmake sessions with the given list of Gathering IDs
 func FindMatchmakeSessionsByID(manager *common_globals.MatchmakingManager, endpoint *nex.PRUDPEndPoint, lstGid types.List[types.UInt32]) ([]match_making_types.MatchmakeSession, *nex.Error) {
 	matchmakeSessions := make([]match_making_types.MatchmakeSession, 0)
 
@@ -67,16 +67,16 @@ func FindMatchmakeSessionsByID(manager *common_globals.MatchmakingManager, endpo
 		var systemPassword string
 
 		err = rows.Scan(
-			&resultMatchmakeSession.Gathering.ID,
-			&resultMatchmakeSession.Gathering.OwnerPID,
-			&resultMatchmakeSession.Gathering.HostPID,
-			&resultMatchmakeSession.Gathering.MinimumParticipants,
-			&resultMatchmakeSession.Gathering.MaximumParticipants,
-			&resultMatchmakeSession.Gathering.ParticipationPolicy,
-			&resultMatchmakeSession.Gathering.PolicyArgument,
-			&resultMatchmakeSession.Gathering.Flags,
-			&resultMatchmakeSession.Gathering.State,
-			&resultMatchmakeSession.Gathering.Description,
+			&resultMatchmakeSession.ID,
+			&resultMatchmakeSession.OwnerPID,
+			&resultMatchmakeSession.HostPID,
+			&resultMatchmakeSession.MinimumParticipants,
+			&resultMatchmakeSession.MaximumParticipants,
+			&resultMatchmakeSession.ParticipationPolicy,
+			&resultMatchmakeSession.PolicyArgument,
+			&resultMatchmakeSession.Flags,
+			&resultMatchmakeSession.State,
+			&resultMatchmakeSession.Description,
 			&resultMatchmakeSession.ParticipationCount,
 			&startedTime,
 			&resultMatchmakeSession.GameMode,
@@ -109,12 +109,16 @@ func FindMatchmakeSessionsByID(manager *common_globals.MatchmakingManager, endpo
 		resultMatchmakeSession.Attributes = attributesSlice
 
 		matchmakeParamBytes := nex.NewByteStreamIn(resultMatchmakeParam, endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
-		resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
-
+		err = resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
+        if err != nil {
+            common_globals.Logger.Critical(err.Error())
+            continue
+        }
+		
 		matchmakeSessions = append(matchmakeSessions, resultMatchmakeSession)
 	}
 
-	rows.Close()
+	_ = rows.Close()
 
 	return matchmakeSessions, nil
 }

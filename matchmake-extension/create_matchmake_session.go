@@ -64,7 +64,7 @@ func (commonProtocol *CommonProtocol) createMatchmakeSession(err error, packet n
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
 
-	matchmakeSession.Gathering.ID.WriteTo(rmcResponseStream)
+	matchmakeSession.ID.WriteTo(rmcResponseStream)
 
 	if server.LibraryVersions.MatchMaking.GreaterOrEqual("3.0.0") {
 		matchmakeSession.SessionKey.WriteTo(rmcResponseStream)
