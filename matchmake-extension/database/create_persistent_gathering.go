@@ -11,7 +11,7 @@ import (
 
 // CreatePersistentGathering creates a new PersistentGathering on the database. No participants are added
 func CreatePersistentGathering(manager *common_globals.MatchmakingManager, connection *nex.PRUDPConnection, persistentGathering *match_making_types.PersistentGathering) *nex.Error {
-	_, nexError := match_making_database.RegisterGathering(manager, connection.PID(), types.NewPID(0), &persistentGathering., "PersistentGathering")
+	_, nexError := match_making_database.RegisterGathering(manager, connection.PID(), types.NewPID(0), &persistentGathering, "PersistentGathering")
 	if nexError != nil {
 		return nexError
 	}
