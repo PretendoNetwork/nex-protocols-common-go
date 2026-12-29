@@ -33,14 +33,13 @@ func (commonProtocol *CommonProtocol) findCommunityByGatheringID(err error, pack
 
 	commonProtocol.manager.Mutex.RUnlock()
 
-	lstCommunity := types.NewList[match_making_types.PersistentGathering]()
 
 	for i := range communities {
 		// * Scrap persistent gathering password
 		communities[i].Password = ""
 	}
 
-	lstCommunity = communities
+	var lstCommunity types.List[match_making_types.PersistentGathering] = communities
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
 

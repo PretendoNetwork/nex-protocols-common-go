@@ -23,11 +23,7 @@ type MatchmakingManager struct {
 
 // CheckValidGathering checks if a Gathering is valid
 func (mm *MatchmakingManager) CheckValidGathering(gathering match_making_types.Gathering) bool {
-	if len(gathering.Description) > 256 {
-		return false
-	}
-
-	return true
+	return len(gathering.Description) <= 256
 }
 
 // CheckValidMatchmakeSession checks if a MatchmakeSession is valid

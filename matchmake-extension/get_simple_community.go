@@ -33,8 +33,7 @@ func (commonProtocol *CommonProtocol) getSimpleCommunity(err error, packet nex.P
 
 	commonProtocol.manager.Mutex.RUnlock()
 
-	lstSimpleCommunityList := types.NewList[match_making_types.SimpleCommunity]()
-	lstSimpleCommunityList = simpleCommunities
+	var lstSimpleCommunityList types.List[match_making_types.SimpleCommunity] = simpleCommunities
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
 

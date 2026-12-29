@@ -8,7 +8,6 @@ import (
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/match-making/tracking"
-	"github.com/PretendoNetwork/nex-protocols-go/v2/match-making/constants"
 	match_making_constants "github.com/PretendoNetwork/nex-protocols-go/v2/match-making/constants"
 	notifications_constants "github.com/PretendoNetwork/nex-protocols-go/v2/notifications/constants"
 	notifications_types "github.com/PretendoNetwork/nex-protocols-go/v2/notifications/types"
@@ -16,7 +15,7 @@ import (
 )
 
 // JoinGatheringWithParticipants joins participants into a gathering. Returns the new number of participants
-func JoinGatheringWithParticipants(manager *common_globals.MatchmakingManager, gatheringID uint32, connection *nex.PRUDPConnection, additionalParticipants []types.PID, joinMessage string, joinMatchmakeSessionBehavior constants.JoinMatchmakeSessionBehavior) (uint32, *nex.Error) {
+func JoinGatheringWithParticipants(manager *common_globals.MatchmakingManager, gatheringID uint32, connection *nex.PRUDPConnection, additionalParticipants []types.PID, joinMessage string, joinMatchmakeSessionBehavior match_making_constants.JoinMatchmakeSessionBehavior) (uint32, *nex.Error) {
 	var ownerPID uint64
 	var maxParticipants uint32
 	var flags match_making_constants.GatheringFlags
@@ -37,7 +36,7 @@ func JoinGatheringWithParticipants(manager *common_globals.MatchmakingManager, g
 	var newParticipants []uint64
 
 	// * If joinMatchmakeSessionBehavior is set to 1, we check if the caller is already joined into the session
-	if joinMatchmakeSessionBehavior == constants.JoinMatchmakeSessionBehaviorImAlreadyJoined {
+	if joinMatchmakeSessionBehavior == match_making_constants.JoinMatchmakeSessionBehaviorImAlreadyJoined {
 		if !slices.Contains(oldParticipants, uint64(connection.PID())) {
 			return 0, nex.NewError(nex.ResultCodes.RendezVous.NotParticipatedGathering, "change_error")
 		}

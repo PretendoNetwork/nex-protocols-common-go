@@ -1,3 +1,4 @@
+// Package database provides database operations for the matchmaking protocol
 package database
 
 import (
@@ -152,5 +153,5 @@ func DisconnectParticipant(manager *common_globals.MatchmakingManager, connectio
 		common_globals.SendNotificationEvent(connection.Endpoint().(*nex.PRUDPEndPoint), oEvent, participantEndedTargets)
 	}
 
-	rows.Close()
+	_ = rows.Close()
 }

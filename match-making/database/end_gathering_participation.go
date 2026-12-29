@@ -1,3 +1,4 @@
+
 package database
 
 import (
@@ -44,7 +45,7 @@ func EndGatheringParticipation(manager *common_globals.MatchmakingManager, gathe
 		return UnregisterGathering(manager, connection.PID(), gatheringID)
 	}
 
-	var ownerPID uint64 = uint64(gathering.OwnerPID)
+	ownerPID := uint64(gathering.OwnerPID)
 	if connection.PID().Equals(gathering.OwnerPID) {
 		// * This flag tells the server to change the matchmake session owner if they disconnect
 		// * If the flag is not set, delete the session

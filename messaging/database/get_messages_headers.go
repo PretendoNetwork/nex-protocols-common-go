@@ -14,8 +14,7 @@ func GetMessagesHeaders(manager *common_globals.MessagingManager, recipientID ty
 	lstMsgHeaders := make(types.List[messaging_types.UserMessage], 0, resultRange.Length)
 
 	rows, err := manager.Database.Query(`SELECT (
-		id,
-		recipient_id,
+		id, _ = rowsClose()  _ = rowsClose()  _ = rowsClose()  _ = rowsClose() ecipient_id,
 		recipient_type,
 		parent_id,
 		sender_pid,
@@ -37,7 +36,7 @@ func GetMessagesHeaders(manager *common_globals.MessagingManager, recipientID ty
 		return nil, nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
 	}
 
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	libraryVersion := manager.Endpoint.Server.LibraryVersions.Messaging
 

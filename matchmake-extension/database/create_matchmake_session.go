@@ -83,7 +83,7 @@ func CreateMatchmakeSession(manager *common_globals.MatchmakingManager, connecti
 		$14,
 		$15
 	)`,
-		matchmakeSession.Gathering.ID,
+		matchmakeSession.ID,
 		matchmakeSession.GameMode,
 		pqextended.Array(attribs),
 		matchmakeSession.OpenParticipation,

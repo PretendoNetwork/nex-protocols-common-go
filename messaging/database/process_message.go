@@ -46,7 +46,7 @@ func ProcessMessage(manager *common_globals.MessagingManager, message types.Data
 			return message, nil, nil, nex.NewError(nex.ResultCodes.Core.InvalidArgument, "Messages to multiple gatherings are not supported")
 		}
 
-		var recipientID uint32 = uint32(recipientIDs[0])
+		recipientID := uint32(recipientIDs[0])
 
 		// * Check that the gathering exists
 		manager.MatchmakingManager.Mutex.RLock()
