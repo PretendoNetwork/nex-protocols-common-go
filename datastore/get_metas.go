@@ -1,58 +1,107 @@
 package datastore
 
 import (
+	"slices"
+	"time"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
+	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore "github.com/PretendoNetwork/nex-protocols-go/v2/datastore"
+	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
 )
 
 func (commonProtocol *CommonProtocol) getMetas(err error, packet nex.PacketInterface, callID uint32, dataIDs types.List[types.UInt64], param datastore_types.DataStoreGetMetaParam) (*nex.RMCMessage, *nex.Error) {
-	if commonProtocol.GetObjectInfoByDataID == nil {
-		common_globals.Logger.Warning("GetObjectInfoByDataID not defined")
-		return nil, nex.NewError(nex.ResultCodes.Core.NotImplemented, "change_error")
-	}
-
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
+	if len(dataIDs) > datastore_constants.BatchProcessingCapacity {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.OverCapacity, "Tried to get more than BATCH_PROCESSING_CAPACITY objects metas")
+	}
+
+	manager := commonProtocol.manager
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
-	// TODO - Verify if param.PersistenceTarget is respected? It wouldn't make sense here but who knows
+	// * If param.PersistenceTarget is used then it's shared for all objects
+	targetDataIDs := dataIDs
+	if param.PersistenceTarget.PersistenceSlotID != types.UInt16(datastore_constants.InvalidPersistenceSlotID) {
+		persistedObjectDataIDs, errCode := database.GetObjectDataIDsByPersistenceTargets(manager.Database, types.List[datastore_types.DataStorePersistenceTarget]{param.PersistenceTarget})
+		if errCode != nil {
+			return nil, errCode
+		}
 
+		targetDataIDs = types.NewList[types.UInt64]()
+		for range dataIDs {
+			targetDataIDs = append(targetDataIDs, persistedObjectDataIDs[0])
+		}
+	}
+
+	objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(manager.Database, targetDataIDs)
+	if errCode != nil {
+		return nil, errCode
+	}
+
+	ownerPIDs := make([]uint64, 0, len(objectInfos))
+	for _, objectInfo := range objectInfos {
+		if objectInfo.Permission.Permission == datastore_constants.PermissionFriend || objectInfo.Permission.Permission == datastore_constants.PermissionSpecifiedFriend {
+			if !slices.Contains(ownerPIDs, uint64(objectInfo.OwnerID)) {
+				ownerPIDs = append(ownerPIDs, uint64(objectInfo.OwnerID))
+			}
+		}
+	}
+
+	ownerFriendPIDs := make(map[uint64][]uint64)
+	if len(ownerPIDs) != 0 && manager.GetUserFriendPIDsMulti != nil {
+		ownerFriendPIDs = manager.GetUserFriendPIDsMulti(ownerPIDs)
+	}
+
+	now := time.Now().UTC()
 	pMetaInfo := types.NewList[datastore_types.DataStoreMetaInfo]()
 	pResults := types.NewList[types.QResult]()
 
-	// * param has an AccessPassword, but it goes unchecked here.
-	// * The password would need to be the same for every object
-	// * in the input array, which doesn't make any sense. Assuming
-	// * it's unused until proven otherwise
-
-	for _, dataID := range dataIDs {
-		objectInfo, errCode := commonProtocol.GetObjectInfoByDataID(dataID)
-
-		if errCode != nil {
-			objectInfo = datastore_types.NewDataStoreMetaInfo()
-
-			pResults = append(pResults, types.NewQResultError(errCode.ResultCode))
-		} else {
-			errCode = commonProtocol.VerifyObjectPermission(objectInfo.OwnerID, connection.PID(), objectInfo.Permission)
-			if errCode != nil {
-				objectInfo = datastore_types.NewDataStoreMetaInfo()
-
-				pResults = append(pResults, types.NewQResultError(errCode.ResultCode))
-			} else {
-				pResults = append(pResults, types.NewQResultSuccess(nex.ResultCodes.DataStore.Unknown))
-			}
-
-			objectInfo.FilterPropertiesByResultOption(param.ResultOption)
+	for _, dataID := range targetDataIDs {
+		objectInfo, ok := objectInfos[dataID]
+		if !ok {
+			pMetaInfo = append(pMetaInfo, datastore_types.NewDataStoreMetaInfo())
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			continue
 		}
 
-		pMetaInfo = append(pMetaInfo, objectInfo)
+		if !objectInfo.Uploaded || !objectInfo.ExpireTime.Standard().After(now) {
+			pMetaInfo = append(pMetaInfo, datastore_types.NewDataStoreMetaInfo())
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			continue
+		}
+
+		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.Status != datastore_constants.DataStatusPending && objectInfo.Status != datastore_constants.DataStatusRejected {
+			pMetaInfo = append(pMetaInfo, datastore_types.NewDataStoreMetaInfo())
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.NotFound))
+			continue
+		}
+
+		// * NOTE: IF THE PASSWORD IS SET, THIS WILL NOT WORK FOR MULTIPLE OBJECTS!
+		// * THIS SHOULD REALLY ONLY BE CALLED WITHOUT A PASSWORD SET
+		errCode := manager.VerifyObjectAccessPermission(connection.PID(), objectInfo.MetaInfo(), objectInfo.AccessPassword, param.AccessPassword, ownerFriendPIDs[uint64(objectInfo.OwnerID)])
+		if errCode != nil {
+			pMetaInfo = append(pMetaInfo, datastore_types.NewDataStoreMetaInfo())
+			pResults = append(pResults, types.NewQResult(errCode.ResultCode))
+			continue
+		}
+
+		// * The owner of an object can always view their objects, but normal users cannot
+		if objectInfo.Status != datastore_constants.DataStatusNone && objectInfo.OwnerID != connection.PID() {
+			pMetaInfo = append(pMetaInfo, datastore_types.NewDataStoreMetaInfo())
+			pResults = append(pResults, types.NewQResultError(nex.ResultCodes.DataStore.UnderReviewing))
+			continue
+		}
+
+		pMetaInfo = append(pMetaInfo, objectInfo.MetaInfoWithResultOption(param.ResultOption))
+		pResults = append(pResults, types.NewQResultSuccess(nex.ResultCodes.DataStore.Unknown))
 	}
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
@@ -66,10 +115,6 @@ func (commonProtocol *CommonProtocol) getMetas(err error, packet nex.PacketInter
 	rmcResponse.ProtocolID = datastore.ProtocolID
 	rmcResponse.MethodID = datastore.MethodGetMetas
 	rmcResponse.CallID = callID
-
-	if commonProtocol.OnAfterGetMetas != nil {
-		go commonProtocol.OnAfterGetMetas(packet, dataIDs, param)
-	}
 
 	return rmcResponse, nil
 }

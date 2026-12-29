@@ -1,56 +1,98 @@
 package datastore
 
 import (
+	"context"
+
 	"github.com/PretendoNetwork/nex-go/v2"
+	"github.com/PretendoNetwork/nex-go/v2/types"
+	"github.com/PretendoNetwork/nex-protocols-common-go/v2/datastore/database"
 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	datastore "github.com/PretendoNetwork/nex-protocols-go/v2/datastore"
+	datastore_constants "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/constants"
 	datastore_types "github.com/PretendoNetwork/nex-protocols-go/v2/datastore/types"
 )
 
 func (commonProtocol *CommonProtocol) postMetaBinary(err error, packet nex.PacketInterface, callID uint32, param datastore_types.DataStorePreparePostParam) (*nex.RMCMessage, *nex.Error) {
-	// * This method looks to function identically to DataStore::PreparePostObject,
-	// * except the only difference being it doesn't return an S3 upload URL. This
-	// * needs to be verified though, as there are other methods in the family such
-	// * as DataStore::PostMetaBinaryWithDataID which make less sense in this context,
-	// * unless those are just used to *update* a meta binary? Or maybe the DataID in
-	// * those methods is a pre-allocated DataID from the server? Needs more testing
-
-	if commonProtocol.InitializeObjectByPreparePostParam == nil {
-		common_globals.Logger.Warning("InitializeObjectByPreparePostParam not defined")
-		return nil, nex.NewError(nex.ResultCodes.Core.NotImplemented, "change_error")
-	}
-
-	if commonProtocol.InitializeObjectRatingWithSlot == nil {
-		common_globals.Logger.Warning("InitializeObjectRatingWithSlot not defined")
-		return nil, nex.NewError(nex.ResultCodes.Core.NotImplemented, "change_error")
-	}
+	// * This method functions identically to DataStore::PreparePostObject, except
+	// * these objects do not use the file server. This is a more light-weight,
+	// * and faster, way to manage "files" that are sufficently small
 
 	if err != nil {
 		common_globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, "change_error")
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
+	if common_globals.HasSurrogatePair(param.Name) || common_globals.HasSurrogatePair(param.Tags...) {
+		return nil, nex.NewError(nex.ResultCodes.PythonCore.ConversionError, "Tried to upload object with a name or tag containing a surrogate pair")
+	}
+
+	manager := commonProtocol.manager
 	connection := packet.Sender()
 	endpoint := connection.Endpoint()
 
-	// TODO - Need to verify what param.PersistenceInitParam.DeleteLastObject really means. It's often set to true even when it wouldn't make sense
-	dataID, errCode := commonProtocol.InitializeObjectByPreparePostParam(connection.PID(), param)
+	if param.Size != 0 {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload MetaBinary with an object size other than zero")
+	}
+
+	// * Objects which do not use the file server cant be updated, so no
+	// * update notifications can be generated for them
+	if param.Flag.HasFlag(datastore_constants.DataFlagUseNotificationOnUpdate) {
+		return nil, nex.NewError(nex.ResultCodes.DataStore.InvalidArgument, "Tried to upload MetaBinary with DataFlagUseNotificationOnUpdate")
+	}
+
+	// * Server sets this if not set already
+	if !param.Flag.HasFlag(datastore_constants.DataFlagNotUseFileServer) {
+		param.Flag |= datastore_constants.DataFlagNotUseFileServer
+	}
+
+	transaction, err := manager.BeginTransaction()
+	if err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
+	}
+
+	// * Does nothing once the transaction has been committed successfully
+	defer transaction.Rollback(context.Background())
+
+	dataID, errCode := database.InsertObjectByPreparePostParam(transaction, manager, connection.PID(), param)
 	if errCode != nil {
-		common_globals.Logger.Errorf("Error code on object init: %s", errCode.Error())
+		common_globals.Logger.Errorf("Error on object init: %s", errCode.Error())
 		return nil, errCode
 	}
 
-	// TODO - Should this be moved to InitializeObjectByPreparePostParam?
-	for _ , ratingInitParamWithSlot := range param.RatingInitParams {
-		errCode = commonProtocol.InitializeObjectRatingWithSlot(dataID, ratingInitParamWithSlot)
+	// TODO - Should this be moved inside InsertObjectByPreparePostParam?
+	if param.PersistenceInitParam.PersistenceSlotID != types.UInt16(datastore_constants.InvalidPersistenceSlotID) {
+		slot := param.PersistenceInitParam.PersistenceSlotID
+
+		errCode = database.LockPersistenceSlot(transaction, connection.PID(), slot)
 		if errCode != nil {
-			common_globals.Logger.Errorf("Error code on rating init: %s", errCode.Error())
-			break
+			return nil, errCode
+		}
+
+		errCode = database.PerpetuateObject(transaction, connection.PID(), slot, dataID, param.PersistenceInitParam.DeleteLastObject)
+		if errCode != nil {
+			common_globals.Logger.Errorf("Error on perpetuating object: %s", errCode.Error())
+			return nil, errCode
 		}
 	}
 
-	if errCode != nil {
-		return nil, errCode
+	// TODO - Should this be moved inside InsertObjectByPreparePostParam?
+	// * If DataFlagNeedCompletion is not set then the object is immediately "completed", so send
+	// * its notifications now. Otherwise they get sent when the object is completed
+	if !param.Flag.HasFlag(datastore_constants.DataFlagNeedCompletion) && param.Flag.HasFlag(datastore_constants.DataFlagUseNotificationOnPost) {
+		objectInfos, errCode := database.GetDataStoreObjectsAllInfoLatest(transaction, types.List[types.UInt64]{types.UInt64(dataID)})
+		if errCode != nil {
+			return nil, errCode
+		}
+
+		if errCode := database.SendPostNotifications(transaction, manager, objectInfos, connection.PID()); errCode != nil {
+			return nil, errCode
+		}
+	}
+
+	if err := transaction.Commit(context.Background()); err != nil {
+		// TODO - Send more specific errors?
+		return nil, nex.NewError(nex.ResultCodes.DataStore.Unknown, err.Error())
 	}
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
