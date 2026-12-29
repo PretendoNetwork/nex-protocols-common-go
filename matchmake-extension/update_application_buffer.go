@@ -25,7 +25,7 @@ func (commonProtocol *CommonProtocol) updateApplicationBuffer(err error, packet 
 		return nil, nexError
 	}
 
-	if !session..OwnerPID.Equals(connection.PID()) {
+	if !session.Gathering.OwnerPID.Equals(connection.PID()) {
 		commonProtocol.manager.Mutex.Unlock()
 		return nil, nex.NewError(nex.ResultCodes.RendezVous.PermissionDenied, "change_error")
 	}
