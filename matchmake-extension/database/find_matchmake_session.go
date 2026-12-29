@@ -130,7 +130,7 @@ func FindMatchmakeSession(manager *common_globals.MatchmakingManager, connection
 		}
 	}
 
-	resultMatchmakeSession.StartedTime = nex.NewDateTimeFromTimestamp(startedTime)
+	resultMatchmakeSession.StartedTime = resultMatchmakeSession.StartedTime.FromTimestamp(startedTime)
 
 	attributesSlice := make([]types.UInt32, len(resultAttribs))
 	for i, value := range resultAttribs {

@@ -70,7 +70,7 @@ func GetMatchmakeSessionByGathering(manager *common_globals.MatchmakingManager, 
 	matchmakeParamBytes := nex.NewByteStreamIn(resultMatchmakeParam, endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
 	err = resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
 	if err != nil {
-    	return nil, nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
+    	return match_making_types.NewMatchmakeSession(), nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
 	}
 	
 	return resultMatchmakeSession, nil
