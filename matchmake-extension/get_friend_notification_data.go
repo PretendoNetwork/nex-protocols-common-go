@@ -34,7 +34,7 @@ func (commonProtocol *CommonProtocol) getFriendNotificationData(err error, packe
 
 	commonProtocol.manager.Mutex.RUnlock()
 
-	dataList := notificationDatas
+	var dataList types.List[notifications_types.NotificationEvent] = notificationDatas
 
 	rmcResponseStream := nex.NewByteStreamOut(endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
 
