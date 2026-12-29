@@ -130,15 +130,7 @@ func FindMatchmakeSession(manager *common_globals.MatchmakingManager, connection
 		}
 	}
 
-	resultMatchmakeSession.StartedTime = resultMatc
-	    return nil, nexNewError(nexResultCodesCoreUnknown, errError())
-		
-		    return nil, nexNewError(nexResultCodesCoreUnknown, errError())
-			
-			    return nil, nexNewError(nexResultCodesCoreUnknown, errError())
-				
-				    return nil, nexNewError(nexResultCodesCoreUnknown, errError())
-					Time.FromTimestamp(startedTime)
+	resultMatchmakeSession.StartedTime = nex.NewDateTimeFromTimestamp(startedTime)
 
 	attributesSlice := make([]types.UInt32, len(resultAttribs))
 	for i, value := range resultAttribs {
