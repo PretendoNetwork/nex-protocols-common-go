@@ -58,6 +58,7 @@ func FindMatchmakeSessionsByID(manager *common_globals.MatchmakingManager, endpo
 	if err != nil {
 		return nil, nex.NewError(nex.ResultCodes.Core.SystemError, err.Error())
 	}
+	defer rows.Close()
 
 	for rows.Next() {
 		resultMatchmakeSession := match_making_types.NewMatchmakeSession()
@@ -117,8 +118,6 @@ func FindMatchmakeSessionsByID(manager *common_globals.MatchmakingManager, endpo
 		
 		matchmakeSessions = append(matchmakeSessions, resultMatchmakeSession)
 	}
-
-	_ = rows.Close()
-
+	
 	return matchmakeSessions, nil
 }

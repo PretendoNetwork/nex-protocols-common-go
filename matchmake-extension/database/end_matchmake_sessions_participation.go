@@ -13,6 +13,7 @@ func EndMatchmakeSessionsParticipation(manager *common_globals.MatchmakingManage
 		common_globals.Logger.Error(err.Error())
 		return
 	}
+	defer rows.Close()
 
 	for rows.Next() {
 		var gatheringID uint32
@@ -27,6 +28,4 @@ func EndMatchmakeSessionsParticipation(manager *common_globals.MatchmakingManage
             common_globals.Logger.Error(err.Error())
         }
 	}
-
-	_ = rows.Close()
 }

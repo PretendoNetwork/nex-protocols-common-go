@@ -48,6 +48,7 @@ func GetPersistentGatheringsByID(manager *common_globals.MatchmakingManager, sou
 	if err != nil {
 		return nil, nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
 	}
+	defer rows.Close()
 
 	for rows.Next() {
 		resultPersistentGathering := match_making_types.NewPersistentGathering()
@@ -91,8 +92,6 @@ func GetPersistentGatheringsByID(manager *common_globals.MatchmakingManager, sou
 
 		persistentGatherings = append(persistentGatherings, resultPersistentGathering)
 	}
-
-	_ = rows.Close()
 
 	return persistentGatherings, nil
 }

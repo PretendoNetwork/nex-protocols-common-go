@@ -60,6 +60,7 @@ func GetOfficialCommunities(manager *common_globals.MatchmakingManager, sourcePI
 	if err != nil {
 		return nil, nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
 	}
+	defer rows.Close()
 
 	for rows.Next() {
 		resultPersistentGathering := match_making_types.NewPersistentGathering()
@@ -103,8 +104,6 @@ func GetOfficialCommunities(manager *common_globals.MatchmakingManager, sourcePI
 
 		persistentGatherings = append(persistentGatherings, resultPersistentGathering)
 	}
-
-	_ = rows.Close()
 
 	return persistentGatherings, nil
 }

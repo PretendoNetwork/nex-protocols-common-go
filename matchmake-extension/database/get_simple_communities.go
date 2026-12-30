@@ -30,6 +30,7 @@ func GetSimpleCommunities(manager *common_globals.MatchmakingManager, gatheringI
 	if err != nil {
 		return nil, nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
 	}
+	defer rows.Close()
 
 	for rows.Next() {
 		resultSimpleCommunity := match_making_types.NewSimpleCommunity()
@@ -45,8 +46,6 @@ func GetSimpleCommunities(manager *common_globals.MatchmakingManager, gatheringI
 
 		simpleCommunities = append(simpleCommunities, resultSimpleCommunity)
 	}
-
-	_ = rows.Close()
 
 	return simpleCommunities, nil
 }

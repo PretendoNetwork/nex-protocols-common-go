@@ -42,7 +42,7 @@ func RetrieveAllMessagesWithinRange(manager *common_globals.MessagingManager, re
 		return nil, nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
 	}
 
-	defer func() { _ = rows.Close() }()
+	defer rows.Close()
 
 	libraryVersion := manager.Endpoint.Server.LibraryVersions.Messaging
 

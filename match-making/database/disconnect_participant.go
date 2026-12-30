@@ -1,4 +1,3 @@
-// Package database provides database database operations for the MatchMaking protocol
 package database
 
 import (
@@ -22,6 +21,7 @@ func DisconnectParticipant(manager *common_globals.MatchmakingManager, connectio
 		common_globals.Logger.Critical(err.Error())
 		return
 	}
+	defer rows.Close()
 
 	for rows.Next() {
 		gathering := match_making_types.NewGathering()
@@ -152,6 +152,4 @@ func DisconnectParticipant(manager *common_globals.MatchmakingManager, connectio
 		// * Only send the notification event to the owner
 		common_globals.SendNotificationEvent(connection.Endpoint().(*nex.PRUDPEndPoint), oEvent, participantEndedTargets)
 	}
-
-	_ = rows.Close()
 }

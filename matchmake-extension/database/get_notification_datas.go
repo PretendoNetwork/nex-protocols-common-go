@@ -35,6 +35,7 @@ func GetNotificationDatas(manager *common_globals.MatchmakingManager, sourcePID 
 	if err != nil {
 		return nil, nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
 	}
+	defer rows.Close()
 
 	for rows.Next() {
 		notificationData := notifications_types.NewNotificationEvent()
@@ -53,8 +54,6 @@ func GetNotificationDatas(manager *common_globals.MatchmakingManager, sourcePID 
 
 		dataList = append(dataList, notificationData)
 	}
-
-	_ = rows.Close()
 
 	return dataList, nil
 }
