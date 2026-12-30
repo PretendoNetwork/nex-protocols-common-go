@@ -47,9 +47,9 @@ func (commonProtocol *CommonProtocol) getCachedTopXRankings(err error, packet ne
 
 		result := ranking_types.NewRankingCachedResult()
 
-		result.RankingResult.RankDataList = rankDataList
-		result.RankingResult.TotalCount = types.NewUInt32(totalCount)
-		result.RankingResult.SinceTime = types.NewDateTime(0x1F40420000) // * 2000-01-01T00:00:00.000Z, this is what the real server sends back
+		result.RankDataList = rankDataList
+		result.TotalCount = types.NewUInt32(totalCount)
+		result.SinceTime = types.NewDateTime(0x1F40420000) // * 2000-01-01T00:00:00.000Z, this is what the real server sends back
 
 		result.CreatedTime = types.NewDateTime(0).Now()
 		// * The real server sends the "CreatedTime" + 5 minutes.

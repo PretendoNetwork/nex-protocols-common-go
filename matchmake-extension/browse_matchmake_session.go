@@ -22,8 +22,7 @@ func (commonProtocol *CommonProtocol) browseMatchmakeSession(err error, packet n
 
 	searchCriterias := []match_making_types.MatchmakeSessionSearchCriteria{searchCriteria}
 
-	lstSearchCriteria := types.NewList[match_making_types.MatchmakeSessionSearchCriteria]()
-	lstSearchCriteria = searchCriterias
+	lstSearchCriteria := searchCriterias
 
 	if commonProtocol.CleanupMatchmakeSessionSearchCriterias != nil {
 		commonProtocol.CleanupMatchmakeSessionSearchCriterias(lstSearchCriteria)

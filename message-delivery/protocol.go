@@ -1,3 +1,4 @@
+// Package message_delivery implements the MessageDeliveryProtocol
 package message_delivery
 
 import (
@@ -7,6 +8,7 @@ import (
 	messaging_database "github.com/PretendoNetwork/nex-protocols-common-go/v2/messaging/database"
 )
 
+// CommonProtocol represents the common messaging protocol implementation
 type CommonProtocol struct {
 	endpoint              nex.EndpointInterface
 	protocol              message_delivery.Interface

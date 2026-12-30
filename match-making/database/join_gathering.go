@@ -52,7 +52,7 @@ func JoinGathering(manager *common_globals.MatchmakingManager, gatheringID uint3
 		newParticipants = append(newParticipants, uint64(connection.PID()))
 	}
 
-	var totalParticipants []uint64 = append(newParticipants, participants...)
+	totalParticipants := append(newParticipants, participants...)
 
 	// * We have already checked that the gathering exists above, so we don't have to check the rows affected on sql.Result
 	_, err = manager.Database.Exec(`UPDATE matchmaking.gatherings SET participants=$1 WHERE id=$2`, pqextended.Array(totalParticipants), gatheringID)

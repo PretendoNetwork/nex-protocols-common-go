@@ -81,7 +81,7 @@ func FindMatchmakeSessionBySearchCriteria(manager *common_globals.MatchmakingMan
 			(CASE WHEN $7=true THEN ms.user_password_enabled=false ELSE true END) AND
 			(CASE WHEN $8=true THEN ms.system_password_enabled=false ELSE true END)`
 
-		var valid bool = true
+		valid := true
 		for i, attrib := range searchCriteria.Attribs {
 			// * Ignore attribute 1 here, reserved for the selection method
 			if i == 1 {
@@ -352,16 +352,16 @@ func FindMatchmakeSessionBySearchCriteria(manager *common_globals.MatchmakingMan
 			var resultMatchmakeParam []byte
 
 			err = rows.Scan(
-				&resultMatchmakeSession.Gathering.ID,
-				&resultMatchmakeSession.Gathering.OwnerPID,
-				&resultMatchmakeSession.Gathering.HostPID,
-				&resultMatchmakeSession.Gathering.MinimumParticipants,
-				&resultMatchmakeSession.Gathering.MaximumParticipants,
-				&resultMatchmakeSession.Gathering.ParticipationPolicy,
-				&resultMatchmakeSession.Gathering.PolicyArgument,
-				&resultMatchmakeSession.Gathering.Flags,
-				&resultMatchmakeSession.Gathering.State,
-				&resultMatchmakeSession.Gathering.Description,
+				&resultMatchmakeSession.ID,
+				&resultMatchmakeSession.OwnerPID,
+				&resultMatchmakeSession.HostPID,
+				&resultMatchmakeSession.MinimumParticipants,
+				&resultMatchmakeSession.MaximumParticipants,
+				&resultMatchmakeSession.ParticipationPolicy,
+				&resultMatchmakeSession.PolicyArgument,
+				&resultMatchmakeSession.Flags,
+				&resultMatchmakeSession.State,
+				&resultMatchmakeSession.Description,
 				&resultMatchmakeSession.ParticipationCount,
 				&startedTime,
 				&resultMatchmakeSession.GameMode,
@@ -393,12 +393,16 @@ func FindMatchmakeSessionBySearchCriteria(manager *common_globals.MatchmakingMan
 			resultMatchmakeSession.Attributes = attributesSlice
 
 			matchmakeParamBytes := nex.NewByteStreamIn(resultMatchmakeParam, endpoint.LibraryVersions(), endpoint.ByteStreamSettings())
-			resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
+			err = resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
+			if err != nil {
+    			common_globals.Logger.Critical(err.Error())
+    			continue
+			}
 
 			resultMatchmakeSessions = append(resultMatchmakeSessions, resultMatchmakeSession)
 		}
 
-		rows.Close()
+		_ = rows.Close()
 	}
 
 	return resultMatchmakeSessions, nil

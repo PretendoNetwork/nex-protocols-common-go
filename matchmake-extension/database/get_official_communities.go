@@ -60,6 +60,7 @@ func GetOfficialCommunities(manager *common_globals.MatchmakingManager, sourcePI
 	if err != nil {
 		return nil, nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
 	}
+	defer rows.Close()
 
 	for rows.Next() {
 		resultPersistentGathering := match_making_types.NewPersistentGathering()
@@ -68,16 +69,16 @@ func GetOfficialCommunities(manager *common_globals.MatchmakingManager, sourcePI
 		var resultParticipationEndDate time.Time
 
 		err = rows.Scan(
-			&resultPersistentGathering.Gathering.ID,
-			&resultPersistentGathering.Gathering.OwnerPID,
-			&resultPersistentGathering.Gathering.HostPID,
-			&resultPersistentGathering.Gathering.MinimumParticipants,
-			&resultPersistentGathering.Gathering.MaximumParticipants,
-			&resultPersistentGathering.Gathering.ParticipationPolicy,
-			&resultPersistentGathering.Gathering.PolicyArgument,
-			&resultPersistentGathering.Gathering.Flags,
-			&resultPersistentGathering.Gathering.State,
-			&resultPersistentGathering.Gathering.Description,
+			&resultPersistentGathering.ID,
+			&resultPersistentGathering.OwnerPID,
+			&resultPersistentGathering.HostPID,
+			&resultPersistentGathering.MinimumParticipants,
+			&resultPersistentGathering.MaximumParticipants,
+			&resultPersistentGathering.ParticipationPolicy,
+			&resultPersistentGathering.PolicyArgument,
+			&resultPersistentGathering.Flags,
+			&resultPersistentGathering.State,
+			&resultPersistentGathering.Description,
 			&resultPersistentGathering.CommunityType,
 			&resultPersistentGathering.Password,
 			pqextended.Array(&resultAttribs),
@@ -103,8 +104,6 @@ func GetOfficialCommunities(manager *common_globals.MatchmakingManager, sourcePI
 
 		persistentGatherings = append(persistentGatherings, resultPersistentGathering)
 	}
-
-	rows.Close()
 
 	return persistentGatherings, nil
 }

@@ -40,7 +40,7 @@ func CheckCanAssociateUniqueIDs(manager *common_globals.UtilityManager, userPID 
 			return nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
 		}
 
-		var targetConnection *nex.PRUDPConnection = nil
+		var targetConnection *nex.PRUDPConnection
 		if associatedPID != 0 && associatedPID != userPID {
 			targetConnection = manager.Endpoint.FindConnectionByPID(uint64(associatedPID))
 

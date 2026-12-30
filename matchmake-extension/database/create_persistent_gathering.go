@@ -38,7 +38,7 @@ func CreatePersistentGathering(manager *common_globals.MatchmakingManager, conne
 		$6,
 		$7
 	)`,
-		uint32(persistentGathering.Gathering.ID),
+		uint32(persistentGathering.ID),
 		uint32(persistentGathering.CommunityType),
 		string(persistentGathering.Password),
 		pqextended.Array(attribs),

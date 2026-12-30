@@ -62,16 +62,16 @@ func GetPlayingSession(manager *common_globals.MatchmakingManager, listPID types
 			var resultMatchmakeParam []byte
 
 			err = rows.Scan(
-				&resultMatchmakeSession.Gathering.ID,
-				&resultMatchmakeSession.Gathering.OwnerPID,
-				&resultMatchmakeSession.Gathering.HostPID,
-				&resultMatchmakeSession.Gathering.MinimumParticipants,
-				&resultMatchmakeSession.Gathering.MaximumParticipants,
-				&resultMatchmakeSession.Gathering.ParticipationPolicy,
-				&resultMatchmakeSession.Gathering.PolicyArgument,
-				&resultMatchmakeSession.Gathering.Flags,
-				&resultMatchmakeSession.Gathering.State,
-				&resultMatchmakeSession.Gathering.Description,
+				&resultMatchmakeSession.ID,
+				&resultMatchmakeSession.OwnerPID,
+				&resultMatchmakeSession.HostPID,
+				&resultMatchmakeSession.MinimumParticipants,
+				&resultMatchmakeSession.MaximumParticipants,
+				&resultMatchmakeSession.ParticipationPolicy,
+				&resultMatchmakeSession.PolicyArgument,
+				&resultMatchmakeSession.Flags,
+				&resultMatchmakeSession.State,
+				&resultMatchmakeSession.Description,
 				&resultMatchmakeSession.ParticipationCount,
 				&resultMatchmakeSession.StartedTime,
 				&resultMatchmakeSession.GameMode,
@@ -93,15 +93,19 @@ func GetPlayingSession(manager *common_globals.MatchmakingManager, listPID types
 			}
 
 			matchmakeParamBytes := nex.NewByteStreamIn(resultMatchmakeParam, manager.Endpoint.LibraryVersions(), manager.Endpoint.ByteStreamSettings())
-			resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
-
+			err = resultMatchmakeSession.MatchmakeParam.ExtractFrom(matchmakeParamBytes)
+            if err != nil {
+                common_globals.Logger.Critical(err.Error())
+                continue
+            }
+			
 			playingSession.PrincipalID = pid
 			playingSession.Gathering.Object = resultMatchmakeSession
 
 			playingSessions = append(playingSessions, playingSession)
 		}
 
-		rows.Close()
+		_ = rows.Close()
 	}
 
 	return playingSessions, nil

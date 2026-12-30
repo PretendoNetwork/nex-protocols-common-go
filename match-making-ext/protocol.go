@@ -1,3 +1,4 @@
+// Package match_making_ext provides method handlers for MatchMakingProtocolExt
 package match_making_ext
 
 import (
@@ -7,6 +8,7 @@ import (
 	match_making_ext "github.com/PretendoNetwork/nex-protocols-go/v2/match-making-ext"
 )
 
+// CommonProtocol represents the common matchmaking extension protocol implementation
 type CommonProtocol struct {
 	endpoint                nex.EndpointInterface
 	protocol                match_making_ext.Interface

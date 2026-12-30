@@ -1,3 +1,4 @@
+// Package nattraversal implements the NATTraversalProtocol
 package nattraversal
 
 import (
@@ -6,6 +7,7 @@ import (
 	nat_traversal "github.com/PretendoNetwork/nex-protocols-go/v2/nat-traversal"
 )
 
+// CommonProtocol represents the common NAT traversal protocol implementation
 type CommonProtocol struct {
 	endpoint                              nex.EndpointInterface
 	protocol                              nat_traversal.Interface

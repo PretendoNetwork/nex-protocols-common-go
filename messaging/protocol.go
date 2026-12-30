@@ -1,3 +1,4 @@
+// Package messaging implements the MessagingProtocol
 package messaging
 
 import (
@@ -7,6 +8,7 @@ import (
 	messaging_database "github.com/PretendoNetwork/nex-protocols-common-go/v2/messaging/database"
 )
 
+// CommonProtocol represents the common messaging protocol implementation
 type CommonProtocol struct {
 	endpoint              nex.EndpointInterface
 	protocol              messaging.Interface

@@ -14,8 +14,7 @@ func GetMessagesHeaders(manager *common_globals.MessagingManager, recipientID ty
 	lstMsgHeaders := make(types.List[messaging_types.UserMessage], 0, resultRange.Length)
 
 	rows, err := manager.Database.Query(`SELECT (
-		id,
-		recipient_id,
+		id, recipient_id,
 		recipient_type,
 		parent_id,
 		sender_pid,

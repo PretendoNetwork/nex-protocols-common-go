@@ -1,3 +1,4 @@
+// Package ranking implements the RankingProtocol
 package ranking
 
 import (
@@ -8,6 +9,7 @@ import (
 	ranking_types "github.com/PretendoNetwork/nex-protocols-go/v2/ranking/types"
 )
 
+// CommonProtocol represents the common ranking protocol implementation
 type CommonProtocol struct {
 	endpoint                                                       nex.EndpointInterface
 	protocol                                                       ranking.Interface

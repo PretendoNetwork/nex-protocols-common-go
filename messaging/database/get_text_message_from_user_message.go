@@ -10,9 +10,8 @@ import (
 // GetTextMessageFromUserMessage gets the text body for a given user message
 func GetTextMessageFromUserMessage(manager *common_globals.MessagingManager, messageHeader messaging_types.UserMessage) (messaging_types.TextMessage, *nex.Error) {
 	var textMessage messaging_types.TextMessage
-	var err error
 
-	err = manager.Database.QueryRow(`SELECT body FROM messaging.text_messages WHERE id = $1`, messageHeader.UIID).Scan(&textMessage.StrTextBody)
+	err := manager.Database.QueryRow(`SELECT body FROM messaging.text_messages WHERE id = $1`, messageHeader.UIID).Scan(&textMessage.StrTextBody)
 	if err != nil {
 		return textMessage, nex.NewError(nex.ResultCodes.Core.Unknown, err.Error())
 	}

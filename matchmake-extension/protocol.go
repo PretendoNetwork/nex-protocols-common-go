@@ -1,3 +1,4 @@
+// Package matchmake_extension implements the MatchmakeExtensionProtocol
 package matchmake_extension
 
 import (
@@ -12,6 +13,7 @@ import (
 	"github.com/PretendoNetwork/nex-protocols-common-go/v2/matchmake-extension/database"
 )
 
+// CommonProtocol represents the common matchmake extension protocol implementation
 type CommonProtocol struct {
 	endpoint                                       nex.EndpointInterface
 	protocol                                       matchmake_extension.Interface
@@ -48,7 +50,7 @@ type CommonProtocol struct {
 	OnAfterUpdateMatchmakeSessionAttribute         func(packet nex.PacketInterface, gid types.UInt32, attribs types.List[types.UInt32])
 }
 
-// SetDatabase defines the matchmaking manager to be used by the common protocol
+// SetManager defines the matchmaking manager to be used by the common protocol
 func (commonProtocol *CommonProtocol) SetManager(manager *common_globals.MatchmakingManager) {
 	var err error
 
@@ -192,7 +194,10 @@ func NewCommonProtocol(protocol matchmake_extension.Interface) *CommonProtocol {
 
 	endpoint.OnConnectionEnded(func(connection *nex.PRUDPConnection) {
 		commonProtocol.manager.Mutex.Lock()
-		database.InactivateNotificationDatas(commonProtocol.manager, connection.PID())
+		err := database.InactivateNotificationDatas(commonProtocol.manager, connection.PID())
+        if err != nil {
+            common_globals.Logger.Error(err.Error())
+        }
 		commonProtocol.manager.Mutex.Unlock()
 	})
 

@@ -1,3 +1,4 @@
+// Package secureconnection implements the SecureConnectionProtocol
 package secureconnection
 
 import (
@@ -8,6 +9,7 @@ import (
 	secure_connection "github.com/PretendoNetwork/nex-protocols-go/v2/secure-connection"
 )
 
+// CommonProtocol represents the common secure connection protocol implementation
 type CommonProtocol struct {
 	endpoint                    nex.EndpointInterface
 	protocol                    secure_connection.Interface
