@@ -1,4 +1,4 @@
-// Package database provides database operations for the matchmaking protocol
+// Package database provides database database operations for the MatchMaking protocol
 package database
 
 import (

@@ -1,4 +1,4 @@
-// Package match_making_ext provides matchmaking extension protocol definitions and handlers
+// Package match_making_ext provides method handlers for MatchMakingExt protocol
 package match_making_ext
 
 import (

@@ -1,4 +1,4 @@
-// Package common_globals provides shared global variables and clients
+// Package common_globals provides common utility functions and cliencts used across protocals
 package common_globals
 
 import (
