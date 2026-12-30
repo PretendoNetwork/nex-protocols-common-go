@@ -1,4 +1,4 @@
-// Package ranking provides ranking protocol definitions and handlers
+// Package ranking implements the RankingProtocol
 package ranking
 
 import (

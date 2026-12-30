@@ -1,4 +1,4 @@
-// Package messaging provides messaging protocol definitions and handlers
+// Package messaging implements the MessagingProtocol
 package messaging
 
 import (

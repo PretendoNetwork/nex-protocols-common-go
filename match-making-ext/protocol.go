@@ -1,4 +1,4 @@
-// Package match_making_ext provides method handlers for MatchMakingExt protocol
+// Package match_making_ext provides method handlers for MatchMakingProtocolExt
 package match_making_ext
 
 import (

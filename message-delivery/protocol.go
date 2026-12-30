@@ -1,4 +1,4 @@
-// Package message_delivery provides message delivery protocol definitions and handlers
+// Package message_delivery implements the MessageDeliveryProtocol
 package message_delivery
 
 import (

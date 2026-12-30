@@ -1,4 +1,4 @@
-// Package matchmake_extension provides matchmake extension protocol definitions and handlers
+// Package matchmake_extension implements the MatchmakeExtensionProtocol
 package matchmake_extension
 
 import (

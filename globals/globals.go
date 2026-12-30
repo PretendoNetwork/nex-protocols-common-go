@@ -1,4 +1,4 @@
-// Package common_globals provides common utility functions and cliencts used across protocals
+// Package common_globals provides common utility functions and cliencts used across protocols
 package common_globals
 
 import (

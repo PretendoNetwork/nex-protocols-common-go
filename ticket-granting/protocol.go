@@ -1,4 +1,4 @@
-// Package ticket_granting provides ticket granting protocol definitions and handlers
+// Package ticket_granting implements the TicketGrantingProtocol
 package ticket_granting
 
 import (

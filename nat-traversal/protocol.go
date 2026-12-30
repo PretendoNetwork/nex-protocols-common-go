@@ -1,4 +1,4 @@
-// Package nattraversal provides NAT traversal protocol definitions and handlers
+// Package nattraversal implements the NATTraversalProtocol
 package nattraversal
 
 import (

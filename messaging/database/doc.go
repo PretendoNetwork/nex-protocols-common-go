@@ -1,2 +1,2 @@
-// Package database provides database operations for the messaging protocol
+// Package database provides database operations for the MessagingProtocol
 package database

@@ -1,4 +1,4 @@
-// Package matchmaking provides matchmaking protocol definitions and handlers
+// Package matchmaking implements the MatchMakingProtocol
 package matchmaking
 
 import (

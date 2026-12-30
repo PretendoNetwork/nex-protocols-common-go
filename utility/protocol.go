@@ -1,4 +1,4 @@
-// Package utility provides utility protocol definitions and handlers
+// Package utility implements the UtilityProtocol
 package utility
 
 import (

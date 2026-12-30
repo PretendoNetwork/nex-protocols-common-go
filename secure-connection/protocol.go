@@ -1,4 +1,4 @@
-// Package secureconnection provides secure connection protocol definitions and handlers
+// Package secureconnection implements the SecureConnectionProtocol
 package secureconnection
 
 import (
